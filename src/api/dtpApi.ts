@@ -119,11 +119,19 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const base = readApiBaseUrl()
   const client = getOAuthClient()
   const authHeaders: Record<string, string> = {}
-  if (client && client.identity()) {
+  if (client) {
     try {
-      const authHeader = client.authority().authorizationHeader()
-      if (authHeader) {
-        authHeaders.Authorization = authHeader
+      const authority = client.authority()
+      if (authority.beforeRequest && init?.signal) {
+        await authority.beforeRequest(init.signal)
+      } else if (authority.beforeRequest) {
+        await authority.beforeRequest(new AbortController().signal)
+      }
+      if (client.identity()) {
+        const authHeader = authority.authorizationHeader()
+        if (authHeader) {
+          authHeaders.Authorization = authHeader
+        }
       }
     } catch {
       // Allow fallback when tianxuan-service runs without mandatory bearer enforcement
@@ -134,10 +142,24 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
     ...authHeaders,
   }
-  const resp = await fetch(`${base}${path}`, {
+  let resp = await fetch(`${base}${path}`, {
     ...init,
     headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) },
   })
+  if (resp.status === 401 && client) {
+    try {
+      await client.authorizeSilently(undefined, init?.signal ?? undefined)
+      const renewedHeader = client.authority().authorizationHeader()
+      if (renewedHeader) {
+        resp = await fetch(`${base}${path}`, {
+          ...init,
+          headers: { ...headers, Authorization: renewedHeader, ...(init?.headers as Record<string, string> | undefined) },
+        })
+      }
+    } catch {
+      // Fall through to standard HTTP error handling below.
+    }
+  }
   if (!resp.ok) {
     const text = await resp.text().catch(() => '')
     throw new Error(`HTTP ${resp.status}${text ? `: ${text.slice(0, 200)}` : ''}`)

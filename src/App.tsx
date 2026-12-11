@@ -23,7 +23,10 @@ function OidcCallbackPage() {
     }
     client
       .completeRedirect(window.location.href)
-      .then((res) => navigate(res.returnTo || '/', { replace: true }))
+      .then((res) => {
+        client.enableSilentRenewal()
+        navigate(res.returnTo || '/', { replace: true })
+      })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'OIDC 回调处理失败'))
   }, [navigate])
 
