@@ -51,8 +51,28 @@ function formatUtcToday(): string {
 
 function formatTime(value?: string | null): string {
   if (!value) return '-'
-  const parsed = new Date(value)
+  const raw = value.trim()
+  if (!raw) return '-'
+  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)
+  const iso = raw.includes('T') ? raw : raw.replace(' ', 'T')
+  const parsed = new Date(hasOffset ? iso : `${iso}Z`)
   if (Number.isNaN(parsed.getTime())) return value
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(parsed)
+  const map: Record<string, string> = {}
+  for (const p of parts) map[p.type] = p.value
+  if (map.year && map.month && map.day && map.hour && map.minute && map.second) {
+    return `${map.year}-${map.month}-${map.day} ${map.hour}:${map.minute}:${map.second}`
+  }
   return parsed.toLocaleString()
 }
 
