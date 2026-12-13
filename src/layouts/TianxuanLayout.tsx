@@ -8,11 +8,12 @@ import {
   DeploymentUnitOutlined,
   FileSearchOutlined,
   FileTextOutlined,
+  GlobalOutlined,
   HddOutlined,
   LogoutOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons'
-import { Badge, Space, Tag } from 'antd'
+import { Badge, Button, Space, Tag } from 'antd'
 import { useMemo } from 'react'
 import { Outlet } from 'react-router-dom'
 import {
@@ -21,6 +22,7 @@ import {
   type EnterpriseNavigationItem,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useAuth } from '../auth/AuthContext'
+import { useTianxuanLocale } from '../i18n/locale'
 
 interface WujieRuntimeWindow extends Window {
   $wujie?: { props?: { embedded?: boolean; workbenchHost?: unknown } }
@@ -28,17 +30,18 @@ interface WujieRuntimeWindow extends Window {
 
 export function TianxuanLayout() {
   const { identity, tenantCode, tenantId, canAccessK8s, logout } = useAuth()
+  const { isEn, toggleLocale } = useTianxuanLocale()
 
   const navigation = useMemo<EnterpriseNavigationItem[]>(() => {
     const groups: EnterpriseNavigationItem[] = [
       {
         key: 'overview',
-        label: '运行总览',
+        label: isEn ? 'Runtime Overview' : '运行总览',
         icon: <DashboardOutlined />,
         children: [
           {
             key: 'dashboard',
-            label: '运行治理总览报表',
+            label: isEn ? 'Operations & Governance Dashboard' : '运行治理总览报表',
             path: '/dashboard',
             icon: <DashboardOutlined />,
           },
@@ -49,36 +52,36 @@ export function TianxuanLayout() {
     if (canAccessK8s) {
       groups.push({
         key: 'k8s',
-        label: 'K8s 云原生面板',
+        label: isEn ? 'Kubernetes Runtime Console' : 'K8s 云原生面板',
         icon: <ClusterOutlined />,
         children: [
           {
             key: 'k8s-workloads',
-            label: 'K8s 工作负载',
+            label: isEn ? 'K8s Workloads' : 'K8s 工作负载',
             path: '/k8s/workloads',
             icon: <DeploymentUnitOutlined />,
           },
           {
             key: 'k8s-services',
-            label: '服务注册与端点',
+            label: isEn ? 'Services & Endpoints' : '服务注册与端点',
             path: '/k8s/services',
             icon: <ClusterOutlined />,
           },
           {
             key: 'k8s-pods',
-            label: 'Pod 与实时日志',
+            label: isEn ? 'Pods & Live Logs' : 'Pod 与实时日志',
             path: '/k8s/pods',
             icon: <CodeOutlined />,
           },
           {
             key: 'k8s-events',
-            label: 'K8s 集群事件',
+            label: isEn ? 'Cluster Events' : 'K8s 集群事件',
             path: '/k8s/events',
             icon: <AlertOutlined />,
           },
           {
             key: 'k8s-configmaps',
-            label: 'ConfigMap 字典',
+            label: isEn ? 'ConfigMaps' : 'ConfigMap 字典',
             path: '/k8s/configmaps',
             icon: <HddOutlined />,
           },
@@ -89,12 +92,12 @@ export function TianxuanLayout() {
     groups.push(
       {
         key: 'dtp',
-        label: '线程池治理',
+        label: isEn ? 'Dynamic Thread Pools' : '线程池治理',
         icon: <ThunderboltOutlined />,
         children: [
           {
             key: 'dtp-executors',
-            label: '动态线程池监控',
+            label: isEn ? 'Thread Pool Executors' : '动态线程池监控',
             path: '/dtp/executors',
             icon: <ThunderboltOutlined />,
           },
@@ -102,36 +105,36 @@ export function TianxuanLayout() {
       },
       {
         key: 'configuration',
-        label: '动态配置与运行',
+        label: isEn ? 'Dynamic Config & Instances' : '动态配置与运行',
         icon: <ControlOutlined />,
         children: [
           {
             key: 'configs',
-            label: '动态配置资源',
+            label: isEn ? 'Dynamic Configurations' : '动态配置资源',
             path: '/configs',
             icon: <FileTextOutlined />,
           },
           {
             key: 'publish-tasks',
-            label: '配置发布任务',
+            label: isEn ? 'Config Publish Tasks' : '配置发布任务',
             path: '/publish-tasks',
             icon: <DeploymentUnitOutlined />,
           },
           {
             key: 'instances',
-            label: '配置客户端实例',
+            label: isEn ? 'Config Client Instances' : '配置客户端实例',
             path: '/instances',
             icon: <ClusterOutlined />,
           },
           {
             key: 'cache',
-            label: '配置缓存一致性',
+            label: isEn ? 'Config Cache Consistency' : '配置缓存一致性',
             path: '/cache',
             icon: <DatabaseOutlined />,
           },
           {
             key: 'operation-logs',
-            label: '运行操作日志',
+            label: isEn ? 'Operation Audit Logs' : '运行操作日志',
             path: '/operation-logs',
             icon: <FileSearchOutlined />,
           },
@@ -139,18 +142,20 @@ export function TianxuanLayout() {
       },
     )
     return groups
-  }, [canAccessK8s])
+  }, [canAccessK8s, isEn])
 
   const wujieProps = (window as WujieRuntimeWindow).$wujie?.props
   const workbenchMode = wujieProps?.workbenchHost !== undefined
   const embedded = wujieProps?.embedded === true
 
   const baseConfig: EnterpriseLayoutConfig = {
-    platformName: '天璇 · 云原生运行治理中心',
+    platformName: isEn
+      ? 'Tianxuan · Cloud-Native Ops & Governance'
+      : '天璇 · 云原生运行治理中心',
     logo: (
       <img
         src={`${import.meta.env.BASE_URL}favicon.png`}
-        alt="天璇"
+        alt={isEn ? 'Tianxuan' : '天璇'}
         width={28}
         height={28}
         style={{ display: 'block' }}
@@ -158,16 +163,27 @@ export function TianxuanLayout() {
     ),
     navigation,
     labels: {
-      mainMenu: '主菜单',
-      userMenu: '用户菜单',
-      openNavigation: '打开导航',
-      version: '版本',
+      mainMenu: isEn ? 'Main Menu' : '主菜单',
+      userMenu: isEn ? 'User Menu' : '用户菜单',
+      openNavigation: isEn ? 'Open Navigation' : '打开导航',
+      version: isEn ? 'Version' : '版本',
     },
     actions: (
       <Space size={12}>
-        <Tag color="blue">{tenantCode || `租户 #${tenantId}`}</Tag>
-        {canAccessK8s && <Tag color="geekblue">K8s 集群治理权限</Tag>}
-        <Badge status="success" text="天璇已连接" />
+        <Button
+          size="small"
+          type="text"
+          icon={<GlobalOutlined />}
+          data-testid="tianxuan-lang-toggle"
+          onClick={toggleLocale}
+        >
+          {isEn ? '中文' : 'EN'}
+        </Button>
+        <Tag color="blue">{tenantCode || (isEn ? `Tenant #${tenantId}` : `租户 #${tenantId}`)}</Tag>
+        {canAccessK8s && (
+          <Tag color="geekblue">{isEn ? 'K8s Cluster Admin' : 'K8s 集群治理权限'}</Tag>
+        )}
+        <Badge status="success" text={isEn ? 'Tianxuan Connected' : '天璇已连接'} />
       </Space>
     ),
     user: {
@@ -175,7 +191,7 @@ export function TianxuanLayout() {
       menu: [
         {
           key: 'logout',
-          label: '退出登录',
+          label: isEn ? 'Sign Out' : '退出登录',
           icon: <LogoutOutlined />,
           onClick: logout,
         },

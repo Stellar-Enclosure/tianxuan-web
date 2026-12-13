@@ -7,7 +7,9 @@ import {
   type RouteTarget,
   type WorkbenchHost,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
-import { Button, Result, Spin } from 'antd'
+import { Button, ConfigProvider, Result, Spin } from 'antd'
+import enUS from 'antd/locale/en_US'
+import zhCN from 'antd/locale/zh_CN'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   createBrowserRouter,
@@ -25,6 +27,7 @@ import {
   relayPopupCallback,
 } from './auth/tianxuanAuth'
 import { TianxuanLayout } from './layouts/TianxuanLayout'
+import { useTianxuanLocale } from './i18n/locale'
 import { DashboardPage } from './pages/DashboardPage'
 import { DtpWorkbenchPage } from './pages/DtpWorkbenchPage'
 import { CachePage } from './pages/config/CachePage'
@@ -111,10 +114,17 @@ function OidcPopupPage() {
 
 function RequireTianxuanAuth({ children }: { children: ReactNode }) {
   const { loading, authorized, error, login } = useAuth()
+  const { isEn } = useTianxuanLocale()
   if (loading) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>
-        <Spin tip="正在加载天璇云原生运行治理工作台..." />
+        <Spin
+          tip={
+            isEn
+              ? 'Loading Tianxuan Cloud-Native Ops & Governance Workbench...'
+              : '正在加载天璇云原生运行治理工作台...'
+          }
+        />
       </div>
     )
   }
@@ -122,11 +132,18 @@ function RequireTianxuanAuth({ children }: { children: ReactNode }) {
     return (
       <Result
         status="info"
-        title="天璇 · 云原生运行治理中心"
-        subTitle={error || '请使用星垣统一工作台身份账号登录以访问 Kubernetes 运行面板、动态线程池与配置治理。'}
+        title={
+          isEn ? 'Tianxuan · Cloud-Native Ops & Governance' : '天璇 · 云原生运行治理中心'
+        }
+        subTitle={
+          error ||
+          (isEn
+            ? 'Please sign in with your Stellar Portal account to access the Kubernetes Runtime Console, Dynamic Thread Pools, and Configuration Governance.'
+            : '请使用星垣统一工作台身份账号登录以访问 Kubernetes 运行面板、动态线程池与配置治理。')
+        }
         extra={
           <Button type="primary" size="large" onClick={() => void login()}>
-            前往星垣工作台登录
+            {isEn ? 'Sign In via Stellar Portal' : '前往星垣工作台登录'}
           </Button>
         }
       />
@@ -137,12 +154,21 @@ function RequireTianxuanAuth({ children }: { children: ReactNode }) {
 
 function RequireK8sControlAdmin({ children }: { children: ReactNode }) {
   const { canAccessK8s } = useAuth()
+  const { isEn } = useTianxuanLocale()
   if (!canAccessK8s) {
     return (
       <Result
         status="403"
-        title="无权访问 Kubernetes 集群控制面板"
-        subTitle="Kubernetes 预置服务与集群运行面板仅限平台治理中心 (control) 系统管理员或系统运维人员查看。"
+        title={
+          isEn
+            ? 'Access Denied: Kubernetes Runtime Console'
+            : '无权访问 Kubernetes 集群控制面板'
+        }
+        subTitle={
+          isEn
+            ? 'Kubernetes pre-installed services and cluster runtime views are restricted to Control tenant system administrators and SRE operators.'
+            : 'Kubernetes 预置服务与集群运行面板仅限平台治理中心 (control) 系统管理员或系统运维人员查看。'
+        }
       />
     )
   }
@@ -259,6 +285,7 @@ function TianxuanWorkbenchBridge({
   children: ReactNode
 }) {
   const { loading, authorized, error, canAccessK8s } = useAuth()
+  const { isEn } = useTianxuanLocale()
 
   const status: AppCatalogStatus = loading
     ? 'authorizing'
@@ -270,8 +297,8 @@ function TianxuanWorkbenchBridge({
 
   const pages = useMemo(() => {
     if (status !== 'ready') return []
-    return buildTianxuanCatalogPages(canAccessK8s)
-  }, [canAccessK8s, status])
+    return buildTianxuanCatalogPages(canAccessK8s, isEn)
+  }, [canAccessK8s, isEn, status])
 
   const handlePresent = useCallback(
     (presentation: Presentation) => onPresent(presentation, authorized, canAccessK8s),
@@ -292,6 +319,7 @@ function TianxuanWorkbenchBridge({
 }
 
 export function App() {
+  const { isEn } = useTianxuanLocale()
   const [router, setRouter] = useState<
     ReturnType<typeof createBrowserRouter> | ReturnType<typeof createMemoryRouter> | null
   >(null)
@@ -422,7 +450,11 @@ export function App() {
   }, [])
 
   if (!router) return null
-  return <RouterProvider router={router} />
+  return (
+    <ConfigProvider locale={isEn ? enUS : zhCN}>
+      <RouterProvider router={router} />
+    </ConfigProvider>
+  )
 }
 
 export default App

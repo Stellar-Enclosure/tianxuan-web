@@ -42,6 +42,7 @@ import {
   type K8sNamespaceSummary,
 } from '../api/k8sApi'
 import { useAuth } from '../auth/AuthContext'
+import { useTianxuanLocale } from '../i18n/locale'
 import { formatBytes, formatCpuMillis, formatLocalTime } from '../lib/format'
 
 interface DonutSlice {
@@ -165,6 +166,7 @@ function SvgDonutReport({
 export function DashboardPage() {
   const { embedded } = useEmbeddedWorkbench()
   const { canAccessK8s } = useAuth()
+  const { isEn } = useTianxuanLocale()
   const navigate = useNavigate()
   const [selectedNs, setSelectedNs] = useState<string>('ALL')
   const [autoRefresh, setAutoRefresh] = useState<boolean>(true)
@@ -192,13 +194,13 @@ export function DashboardPage() {
 
   const namespaceColumns: ColumnsType<K8sNamespaceSummary> = [
     {
-      title: '命名空间',
+      title: isEn ? 'Namespace' : '命名空间',
       dataIndex: 'namespace',
       key: 'namespace',
       render: (ns: string) => <Tag color="geekblue">{ns}</Tag>,
     },
     {
-      title: '工作负载 (就绪/总数)',
+      title: isEn ? 'Workloads (Ready / Total)' : '工作负载 (就绪/总数)',
       key: 'workloads',
       render: (_, row) => {
         const pct = row.workloadCount > 0 ? Math.round((row.readyWorkloadCount * 100) / row.workloadCount) : 100
@@ -213,25 +215,34 @@ export function DashboardPage() {
       },
     },
     {
-      title: 'Pod (就绪 / 异常 / 重启)',
+      title: isEn ? 'Pods (Ready / Abnormal / Restarts)' : 'Pod (就绪 / 异常 / 重启)',
       key: 'pods',
       render: (_, row) => (
         <Space size={6}>
-          <Tag color="green">就绪 {row.readyPodCount}</Tag>
-          {row.abnormalPodCount > 0 && <Tag color="error">异常 {row.abnormalPodCount}</Tag>}
+          <Tag color="green">
+            {isEn ? 'Ready' : '就绪'} {row.readyPodCount}
+          </Tag>
+          {row.abnormalPodCount > 0 && (
+            <Tag color="error">
+              {isEn ? 'Abnormal' : '异常'} {row.abnormalPodCount}
+            </Tag>
+          )}
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            重启 {row.totalRestarts}
+            {isEn ? 'Restarts' : '重启'} {row.totalRestarts}
           </Typography.Text>
         </Space>
       ),
     },
     {
-      title: 'Service / 活跃端点',
+      title: isEn ? 'Services / Active Endpoints' : 'Service / 活跃端点',
       key: 'services',
-      render: (_, row) => `${row.serviceCount} 服务 / ${row.readyEndpointCount} 端点`,
+      render: (_, row) =>
+        isEn
+          ? `${row.serviceCount} svc / ${row.readyEndpointCount} ep`
+          : `${row.serviceCount} 服务 / ${row.readyEndpointCount} 端点`,
     },
     {
-      title: 'CPU 配额 (Req / Lim)',
+      title: isEn ? 'CPU Quota (Req / Lim)' : 'CPU 配额 (Req / Lim)',
       key: 'cpu',
       render: (_, row) => {
         const pct =
@@ -249,7 +260,7 @@ export function DashboardPage() {
       },
     },
     {
-      title: '内存配额 (Req / Lim)',
+      title: isEn ? 'Memory Quota (Req / Lim)' : '内存配额 (Req / Lim)',
       key: 'mem',
       render: (_, row) => {
         const pct =
@@ -270,7 +281,7 @@ export function DashboardPage() {
 
   const hotExecutorColumns: ColumnsType<DtpHotExecutorItem> = [
     {
-      title: '应用 / 执行器',
+      title: isEn ? 'Application / Executor' : '应用 / 执行器',
       key: 'name',
       render: (_, r) => (
         <Space direction="vertical" size={0}>
@@ -282,15 +293,17 @@ export function DashboardPage() {
       ),
     },
     {
-      title: '调度模型',
+      title: isEn ? 'Model' : '调度模型',
       key: 'kind',
-      width: 110,
+      width: 120,
       render: (_, r) => (
-        <Tag color={r.virtual ? 'purple' : 'blue'}>{r.virtual ? '虚拟线程' : '平台线程池'}</Tag>
+        <Tag color={r.virtual ? 'purple' : 'blue'}>
+          {r.virtual ? (isEn ? 'Virtual' : '虚拟线程') : (isEn ? 'Platform' : '平台线程池')}
+        </Tag>
       ),
     },
     {
-      title: '线程/并发水位',
+      title: isEn ? 'Concurrency Utilization' : '线程/并发水位',
       key: 'threadPct',
       width: 170,
       render: (_, r) => (
@@ -308,13 +321,13 @@ export function DashboardPage() {
       ),
     },
     {
-      title: '队列饱和度',
+      title: isEn ? 'Queue Saturation' : '队列饱和度',
       key: 'queuePct',
       width: 160,
       render: (_, r) =>
         r.virtual ? (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            无界虚拟队列
+            {isEn ? 'Unbounded Virtual' : '无界虚拟队列'}
           </Typography.Text>
         ) : (
           <div>
@@ -331,13 +344,17 @@ export function DashboardPage() {
         ),
     },
     {
-      title: '拒绝 / 失败',
+      title: isEn ? 'Rejected / Failed' : '拒绝 / 失败',
       key: 'errors',
-      width: 110,
+      width: 120,
       render: (_, r) => (
         <Space size={4}>
-          <Tag color={r.rejectedTasks > 0 ? 'error' : 'default'}>拒 {r.rejectedTasks}</Tag>
-          <Tag color={r.failedTasks > 0 ? 'warning' : 'default'}>败 {r.failedTasks}</Tag>
+          <Tag color={r.rejectedTasks > 0 ? 'error' : 'default'}>
+            {isEn ? 'Rej' : '拒'} {r.rejectedTasks}
+          </Tag>
+          <Tag color={r.failedTasks > 0 ? 'warning' : 'default'}>
+            {isEn ? 'Fail' : '败'} {r.failedTasks}
+          </Tag>
         </Space>
       ),
     },
@@ -345,7 +362,7 @@ export function DashboardPage() {
 
   const anomalyColumns: ColumnsType<K8sAnomalyItem> = [
     {
-      title: '资源对象',
+      title: isEn ? 'Resource' : '资源对象',
       key: 'obj',
       render: (_, a) => (
         <Space direction="vertical" size={0}>
@@ -356,22 +373,22 @@ export function DashboardPage() {
             </Typography.Text>
           </Space>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            命名空间: {a.namespace} · {a.detail}
+            {isEn ? 'NS' : '命名空间'}: {a.namespace} · {a.detail}
           </Typography.Text>
         </Space>
       ),
     },
     {
-      title: '诊断原因',
+      title: isEn ? 'Reason' : '诊断原因',
       dataIndex: 'reason',
       key: 'reason',
       width: 170,
       render: (reason: string) => <Tag color="volcano">{reason}</Tag>,
     },
     {
-      title: '快速定位',
+      title: isEn ? 'Inspect' : '快速定位',
       key: 'jump',
-      width: 90,
+      width: 100,
       render: (_, a) => (
         <Button
           size="small"
@@ -384,7 +401,7 @@ export function DashboardPage() {
             )
           }
         >
-          排障 <RightOutlined />
+          {isEn ? 'Diagnose' : '排障'} <RightOutlined />
         </Button>
       ),
     },
@@ -392,14 +409,14 @@ export function DashboardPage() {
 
   const auditColumns: ColumnsType<DtpAuditRecord> = [
     {
-      title: '时间',
+      title: isEn ? 'Time' : '时间',
       dataIndex: 'occurredAt',
       key: 'occurredAt',
       width: 165,
       render: (v: string) => formatLocalTime(v),
     },
     {
-      title: '域 / 目标',
+      title: isEn ? 'Domain / Target' : '域 / 目标',
       key: 'target',
       render: (_, r) => (
         <Space direction="vertical" size={0}>
@@ -411,7 +428,7 @@ export function DashboardPage() {
       ),
     },
     {
-      title: '动作',
+      title: isEn ? 'Operation' : '动作',
       dataIndex: 'operationType',
       key: 'operationType',
       width: 150,
@@ -420,18 +437,22 @@ export function DashboardPage() {
       ),
     },
     {
-      title: '操作人',
+      title: isEn ? 'Operator' : '操作人',
       dataIndex: 'operator',
       key: 'operator',
       width: 110,
     },
     {
-      title: '状态',
+      title: isEn ? 'Result' : '状态',
       dataIndex: 'success',
       key: 'success',
-      width: 80,
+      width: 90,
       render: (ok: boolean) =>
-        ok ? <Tag color="success">成功</Tag> : <Tag color="error">失败</Tag>,
+        ok ? (
+          <Tag color="success">{isEn ? 'Succeeded' : '成功'}</Tag>
+        ) : (
+          <Tag color="error">{isEn ? 'Failed' : '失败'}</Tag>
+        ),
     },
   ]
 
@@ -443,10 +464,14 @@ export function DashboardPage() {
             <DashboardOutlined style={{ fontSize: 22, color: '#1677ff' }} />
             <div>
               <Typography.Title level={4} style={{ margin: 0 }}>
-                天璇 · 云原生运行态与线程池综合报表
+                {isEn
+                  ? 'Tianxuan · Cloud-Native Runtime & Thread Pool Analytics'
+                  : '天璇 · 云原生运行态与线程池综合报表'}
               </Typography.Title>
               <Typography.Text type="secondary">
-                汇聚 Kubernetes 集群工作负载、服务注册端点与微服务动态线程池（DTP）实时运行指标
+                {isEn
+                  ? 'Unified real-time telemetry across Kubernetes workloads, service endpoints, and microservice Dynamic Thread Pools (DTP)'
+                  : '汇聚 Kubernetes 集群工作负载、服务注册端点与微服务动态线程池（DTP）实时运行指标'}
               </Typography.Text>
             </div>
           </Space>
@@ -455,20 +480,25 @@ export function DashboardPage() {
           <Space wrap size={12}>
             {canAccessK8s && (
               <Select
-                style={{ width: 190 }}
+                style={{ width: 210 }}
                 value={selectedNs}
                 onChange={setSelectedNs}
                 options={[
-                  { label: '全部受管命名空间', value: 'ALL' },
+                  {
+                    label: isEn ? 'All Managed Namespaces' : '全部受管命名空间',
+                    value: 'ALL',
+                  },
                   ...(k8s?.managedNamespaces ?? ['ziwei-test', 'data-test']).map((ns) => ({
-                    label: `命名空间: ${ns}`,
+                    label: isEn ? `Namespace: ${ns}` : `命名空间: ${ns}`,
                     value: ns,
                   })),
                 ]}
               />
             )}
             <Space size={6}>
-              <Typography.Text type="secondary">自动刷新(15s)</Typography.Text>
+              <Typography.Text type="secondary">
+                {isEn ? 'Auto Refresh (15s)' : '自动刷新(15s)'}
+              </Typography.Text>
               <Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
             </Space>
             <Button
@@ -479,7 +509,7 @@ export function DashboardPage() {
                 if (canAccessK8s) void k8sOverviewQuery.refetch()
               }}
             >
-              刷新大盘
+              {isEn ? 'Refresh' : '刷新大盘'}
             </Button>
           </Space>
         </Col>
@@ -490,8 +520,11 @@ export function DashboardPage() {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          title="Kubernetes API 观测提示"
-          description={k8s.connectionMessage || '暂未连接到 Kubernetes API Server'}
+          title={isEn ? 'Kubernetes API Notice' : 'Kubernetes API 观测提示'}
+          description={
+            k8s.connectionMessage ||
+            (isEn ? 'Not connected to Kubernetes API Server' : '暂未连接到 Kubernetes API Server')
+          }
         />
       )}
 
@@ -505,7 +538,7 @@ export function DashboardPage() {
                   title={
                     <Space size={4}>
                       <DeploymentUnitOutlined />
-                      <span>K8s 工作负载就绪率</span>
+                      <span>{isEn ? 'K8s Workload Readiness' : 'K8s 工作负载就绪率'}</span>
                     </Space>
                   }
                   value={readyWorkloads}
@@ -525,15 +558,16 @@ export function DashboardPage() {
                   title={
                     <Space size={4}>
                       <ClusterOutlined />
-                      <span>K8s Pod 运行与重启</span>
+                      <span>{isEn ? 'K8s Pods & Restarts' : 'K8s Pod 运行与重启'}</span>
                     </Space>
                   }
                   value={k8s?.runningReadyPods ?? 0}
                   suffix={`/ ${k8s?.totalPods ?? 0} Ready`}
                 />
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  未就绪 {(k8s?.runningNotReadyPods ?? 0) + (k8s?.pendingPods ?? 0) + (k8s?.failedPods ?? 0)} ·
-                  累计重启 {k8s?.totalRestarts ?? 0} 次
+                  {isEn ? 'NotReady' : '未就绪'}{' '}
+                  {(k8s?.runningNotReadyPods ?? 0) + (k8s?.pendingPods ?? 0) + (k8s?.failedPods ?? 0)} ·{' '}
+                  {isEn ? 'Restarts' : '累计重启'} {k8s?.totalRestarts ?? 0}
                 </Typography.Text>
               </Card>
             </Col>
@@ -543,15 +577,15 @@ export function DashboardPage() {
                   title={
                     <Space size={4}>
                       <CheckCircleOutlined />
-                      <span>K8s 服务与活跃端点</span>
+                      <span>{isEn ? 'K8s Services & Endpoints' : 'K8s 服务与活跃端点'}</span>
                     </Space>
                   }
                   value={k8s?.healthyServices ?? 0}
-                  suffix={`/ ${k8s?.totalServices ?? 0} 服务`}
+                  suffix={`/ ${k8s?.totalServices ?? 0} ${isEn ? 'Svc' : '服务'}`}
                 />
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  就绪 Endpoint {k8s?.readyEndpoints ?? 0} / {k8s?.totalEndpoints ?? 0} · ConfigMap{' '}
-                  {k8s?.totalConfigMaps ?? 0}
+                  {isEn ? 'Ready Endpoints' : '就绪 Endpoint'} {k8s?.readyEndpoints ?? 0} /{' '}
+                  {k8s?.totalEndpoints ?? 0} · ConfigMap {k8s?.totalConfigMaps ?? 0}
                 </Typography.Text>
               </Card>
             </Col>
@@ -561,11 +595,11 @@ export function DashboardPage() {
                   title={
                     <Space size={4}>
                       <AlertOutlined />
-                      <span>K8s 告警事件 & 配额</span>
+                      <span>{isEn ? 'K8s Warnings & Quotas' : 'K8s 告警事件 & 配额'}</span>
                     </Space>
                   }
                   value={k8s?.warningEventCount ?? 0}
-                  suffix="条 Warning"
+                  suffix={isEn ? 'Warnings' : '条 Warning'}
                   styles={{ content: { color: (k8s?.warningEventCount ?? 0) > 0 ? '#dc2626' : '#16a34a' } }}
                 />
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -583,38 +617,55 @@ export function DashboardPage() {
               title={
                 <Space size={4}>
                   <ThunderboltOutlined />
-                  <span>DTP 已接入应用 / 实例</span>
+                  <span>{isEn ? 'DTP Connected Apps / Instances' : 'DTP 已接入应用 / 实例'}</span>
                 </Space>
               }
               value={dtp?.totalApps ?? 0}
-              suffix={`应用 / ${dtp?.totalInstances ?? 0} 实例`}
+              suffix={
+                isEn
+                  ? `Apps / ${dtp?.totalInstances ?? 0} Inst`
+                  : `应用 / ${dtp?.totalInstances ?? 0} 实例`
+              }
             />
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              注册执行器总数: {dtp?.totalExecutors ?? 0}（可动态调参 {dtp?.resizableExecutors ?? 0}）
+              {isEn
+                ? `Executors: ${dtp?.totalExecutors ?? 0} (Resizable ${dtp?.resizableExecutors ?? 0})`
+                : `注册执行器总数: ${dtp?.totalExecutors ?? 0}（可动态调参 ${dtp?.resizableExecutors ?? 0}）`}
             </Typography.Text>
           </Card>
         </Col>
         <Col xs={12} sm={12} md={6}>
           <Card size="small">
             <Statistic
-              title="DTP 平台线程 vs 虚拟线程"
+              title={isEn ? 'DTP Platform vs Virtual Pools' : 'DTP 平台线程 vs 虚拟线程'}
               value={dtp?.platformExecutors ?? 0}
-              suffix={`平台 / ${dtp?.virtualExecutors ?? 0} 虚拟`}
+              suffix={
+                isEn
+                  ? `Platform / ${dtp?.virtualExecutors ?? 0} Virtual`
+                  : `平台 / ${dtp?.virtualExecutors ?? 0} 虚拟`
+              }
             />
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              核心线程池容量 {dtp?.totalCoreThreads ?? 0} · 最大上限 {dtp?.totalMaxThreads ?? 0}
+              {isEn
+                ? `Core Capacity ${dtp?.totalCoreThreads ?? 0} · Max Limit ${dtp?.totalMaxThreads ?? 0}`
+                : `核心线程池容量 ${dtp?.totalCoreThreads ?? 0} · 最大上限 ${dtp?.totalMaxThreads ?? 0}`}
             </Typography.Text>
           </Card>
         </Col>
         <Col xs={12} sm={12} md={6}>
           <Card size="small">
             <Statistic
-              title="DTP 实时活跃并发 / 队列"
+              title={isEn ? 'DTP Active Concurrency / Queue' : 'DTP 实时活跃并发 / 队列'}
               value={dtp?.totalActiveThreads ?? 0}
-              suffix={`活跃 / ${dtp?.totalQueuedTasks ?? 0} 排队`}
+              suffix={
+                isEn
+                  ? `Active / ${dtp?.totalQueuedTasks ?? 0} Queued`
+                  : `活跃 / ${dtp?.totalQueuedTasks ?? 0} 排队`
+              }
             />
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              累计已完成任务: {(dtp?.totalCompletedTasks ?? 0).toLocaleString()}
+              {isEn ? 'Completed Tasks: ' : '累计已完成任务: '}
+              {(dtp?.totalCompletedTasks ?? 0).toLocaleString()}
             </Typography.Text>
           </Card>
         </Col>
@@ -624,11 +675,15 @@ export function DashboardPage() {
               title={
                 <Space size={4}>
                   <WarningOutlined />
-                  <span>DTP 累计拒绝 / 执行失败</span>
+                  <span>{isEn ? 'DTP Rejected / Failed Tasks' : 'DTP 累计拒绝 / 执行失败'}</span>
                 </Space>
               }
               value={dtp?.totalRejectedTasks ?? 0}
-              suffix={`拒绝 / ${dtp?.totalFailedTasks ?? 0} 失败`}
+              suffix={
+                isEn
+                  ? `Rejected / ${dtp?.totalFailedTasks ?? 0} Failed`
+                  : `拒绝 / ${dtp?.totalFailedTasks ?? 0} 失败`
+              }
               styles={{
                 content: {
                   color:
@@ -639,7 +694,8 @@ export function DashboardPage() {
               }}
             />
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              采样时间: {formatLocalTime(dtp?.observedAt ?? k8s?.observedAt)}
+              {isEn ? 'Observed: ' : '采样时间: '}
+              {formatLocalTime(dtp?.observedAt ?? k8s?.observedAt)}
             </Typography.Text>
           </Card>
         </Col>
@@ -651,18 +707,22 @@ export function DashboardPage() {
           <Col xs={24} lg={12}>
             <Card
               size="small"
-              title="Kubernetes 容器组与工作负载状态分布报表"
+              title={
+                isEn
+                  ? 'Kubernetes Pod & Service Health Distribution'
+                  : 'Kubernetes 容器组与工作负载状态分布报表'
+              }
               extra={
                 <Button type="link" size="small" onClick={() => navigate('/k8s/pods')}>
-                  进入 Pod 控制台
+                  {isEn ? 'Pod Console' : '进入 Pod 控制台'}
                 </Button>
               }
             >
               <Row gutter={[16, 16]}>
                 <Col xs={24} md={12}>
                   <SvgDonutReport
-                    title="Pod 生命周期状态占比"
-                    centerTitle="Pods 总数"
+                    title={isEn ? 'Pod Lifecycle Distribution' : 'Pod 生命周期状态占比'}
+                    centerTitle={isEn ? 'Total Pods' : 'Pods 总数'}
                     centerValue={k8s?.totalPods ?? 0}
                     slices={[
                       { label: 'Running (Ready)', value: k8s?.runningReadyPods ?? 0, color: '#16a34a' },
@@ -675,12 +735,20 @@ export function DashboardPage() {
                 </Col>
                 <Col xs={24} md={12}>
                   <SvgDonutReport
-                    title="服务注册健康度分布"
+                    title={isEn ? 'Service Endpoint Health' : '服务注册健康度分布'}
                     centerTitle="K8s Services"
                     centerValue={k8s?.totalServices ?? 0}
                     slices={[
-                      { label: '健康服务 (有就绪端点)', value: k8s?.healthyServices ?? 0, color: '#0ea5e9' },
-                      { label: '降级/无就绪端点', value: k8s?.degradedServices ?? 0, color: '#ef4444' },
+                      {
+                        label: isEn ? 'Healthy (Ready Endpoints)' : '健康服务 (有就绪端点)',
+                        value: k8s?.healthyServices ?? 0,
+                        color: '#0ea5e9',
+                      },
+                      {
+                        label: isEn ? 'Degraded / No Endpoints' : '降级/无就绪端点',
+                        value: k8s?.degradedServices ?? 0,
+                        color: '#ef4444',
+                      },
                     ]}
                   />
                 </Col>
@@ -692,33 +760,51 @@ export function DashboardPage() {
         <Col xs={24} lg={canAccessK8s ? 12 : 24}>
           <Card
             size="small"
-            title="动态线程池（DTP）架构分布与应用水位报表"
+            title={
+              isEn
+                ? 'Dynamic Thread Pool (DTP) Architecture & App Saturation'
+                : '动态线程池（DTP）架构分布与应用水位报表'
+            }
             extra={
               <Button type="link" size="small" onClick={() => navigate('/dtp/executors')}>
-                进入线程池治理
+                {isEn ? 'Thread Pool Console' : '进入线程池治理'}
               </Button>
             }
           >
             <Row gutter={[16, 16]}>
               <Col xs={24} md={11}>
                 <SvgDonutReport
-                  title="执行器线程模型占比"
-                  centerTitle="执行器总数"
+                  title={isEn ? 'Executor Model Breakdown' : '执行器线程模型占比'}
+                  centerTitle={isEn ? 'Executors' : '执行器总数'}
                   centerValue={dtp?.totalExecutors ?? 0}
                   slices={[
-                    { label: '平台线程池 (Platform)', value: dtp?.platformExecutors ?? 0, color: '#2563eb' },
-                    { label: '虚拟线程执行器 (Virtual)', value: dtp?.virtualExecutors ?? 0, color: '#9333ea' },
+                    {
+                      label: isEn ? 'Platform Pools' : '平台线程池 (Platform)',
+                      value: dtp?.platformExecutors ?? 0,
+                      color: '#2563eb',
+                    },
+                    {
+                      label: isEn ? 'Virtual Executors' : '虚拟线程执行器 (Virtual)',
+                      value: dtp?.virtualExecutors ?? 0,
+                      color: '#9333ea',
+                    },
                   ]}
                 />
               </Col>
               <Col xs={24} md={13}>
                 <Typography.Text strong style={{ display: 'block', marginBottom: 10 }}>
-                  各接入应用并发与队列峰值水位
+                  {isEn
+                    ? 'Peak Concurrency & Queue Watermark by Application'
+                    : '各接入应用并发与队列峰值水位'}
                 </Typography.Text>
                 {(dtp?.appSummaries?.length ?? 0) === 0 ? (
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description="暂无已注册上报的 DTP 微服务实例"
+                    description={
+                      isEn
+                        ? 'No DTP microservice instances reporting yet'
+                        : '暂无已注册上报的 DTP 微服务实例'
+                    }
                   />
                 ) : (
                   <div style={{ maxHeight: 155, overflowY: 'auto', paddingRight: 4 }}>
@@ -727,7 +813,9 @@ export function DashboardPage() {
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                           <Typography.Text strong>{app.appName}</Typography.Text>
                           <Typography.Text type="secondary">
-                            {app.instanceCount} 实例 · {app.executorCount} 池 · 活跃 {app.activeThreads}
+                            {isEn
+                              ? `${app.instanceCount} inst · ${app.executorCount} pools · active ${app.activeThreads}`
+                              : `${app.instanceCount} 实例 · ${app.executorCount} 池 · 活跃 ${app.activeThreads}`}
                           </Typography.Text>
                         </div>
                         <Progress
@@ -752,13 +840,20 @@ export function DashboardPage() {
       {canAccessK8s && (
         <Card
           size="small"
-          title="受管命名空间资源配额与运行健康度对比报表"
+          title={
+            isEn
+              ? 'Managed Namespace Resource Quotas & Health Matrix'
+              : '受管命名空间资源配额与运行健康度对比报表'
+          }
           style={{ marginBottom: 16 }}
           extra={
             <Space>
-              <Badge status="processing" text={`集群: ${k8s?.clusterId ?? 'pveprod'}`} />
+              <Badge
+                status="processing"
+                text={`${isEn ? 'Cluster' : '集群'}: ${k8s?.clusterId ?? 'pveprod'}`}
+              />
               <Button type="link" size="small" onClick={() => navigate('/k8s/services')}>
-                查看服务注册中心
+                {isEn ? 'Service Registry' : '查看服务注册中心'}
               </Button>
             </Space>
           }
@@ -779,7 +874,11 @@ export function DashboardPage() {
         <Col xs={24} xl={canAccessK8s ? 12 : 24}>
           <Card
             size="small"
-            title="DTP 线程池实时负载水位 Top 排行"
+            title={
+              isEn
+                ? 'Top DTP Executors by Live Load Watermark'
+                : 'DTP 线程池实时负载水位 Top 排行'
+            }
             style={{ marginBottom: 16 }}
           >
             <Table
@@ -789,7 +888,11 @@ export function DashboardPage() {
               columns={hotExecutorColumns}
               dataSource={dtp?.hotExecutors ?? []}
               pagination={false}
-              locale={{ emptyText: '当前暂无活跃线程池快照数据' }}
+              locale={{
+                emptyText: isEn
+                  ? 'No active thread pool telemetry snapshots yet'
+                  : '当前暂无活跃线程池快照数据',
+              }}
             />
           </Card>
         </Col>
@@ -798,11 +901,15 @@ export function DashboardPage() {
           <Col xs={24} xl={12}>
             <Card
               size="small"
-              title="Kubernetes 异常与风险焦点 (Anomaly Spotlight)"
+              title={
+                isEn
+                  ? 'Kubernetes Anomaly Spotlight'
+                  : 'Kubernetes 异常与风险焦点 (Anomaly Spotlight)'
+              }
               style={{ marginBottom: 16 }}
               extra={
                 <Button type="link" size="small" onClick={() => navigate('/k8s/events')}>
-                  全部集群事件
+                  {isEn ? 'All Cluster Events' : '全部集群事件'}
                 </Button>
               }
             >
@@ -813,21 +920,34 @@ export function DashboardPage() {
                 columns={anomalyColumns}
                 dataSource={k8s?.anomalies ?? []}
                 pagination={{ pageSize: 5, hideOnSinglePage: true }}
-                locale={{ emptyText: '受管命名空间所有工作负载与 Pod 均处于健康就绪态' }}
+                locale={{
+                  emptyText: isEn
+                    ? 'All workloads and pods across managed namespaces are healthy and Ready'
+                    : '受管命名空间所有工作负载与 Pod 均处于健康就绪态',
+                }}
               />
             </Card>
           </Col>
         )}
       </Row>
 
-      <Card size="small" title="近期运行治理审计动态（DTP 线程池调参 & K8s 运维动作）">
+      <Card
+        size="small"
+        title={
+          isEn
+            ? 'Recent Governance Audit Trail (DTP Pool Tuning & K8s Operations)'
+            : '近期运行治理审计动态（DTP 线程池调参 & K8s 运维动作）'
+        }
+      >
         <Table
           size="small"
           rowKey={(r, idx) => String(r.id ?? r.eventId ?? idx)}
           columns={auditColumns}
           dataSource={dtp?.recentAudits ?? []}
           pagination={false}
-          locale={{ emptyText: '暂无治理变更审计记录' }}
+          locale={{
+            emptyText: isEn ? 'No governance audit records yet' : '暂无治理变更审计记录',
+          }}
         />
       </Card>
     </div>

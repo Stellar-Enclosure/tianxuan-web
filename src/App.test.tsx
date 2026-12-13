@@ -4,6 +4,7 @@ import { App as AntdApp } from 'antd'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { TIANQUAN_TOKEN_KEY } from './auth/tianxuanAuth'
+import { applyStoredLocale } from './i18n/locale'
 import { buildTianxuanCatalogPages } from './workbench/routes'
 
 type WujieWindow = Window & {
@@ -221,5 +222,21 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     expect(
       await screen.findByText('天璇 · 云原生运行态与线程池综合报表'),
     ).toBeInTheDocument()
+
+    await act(async () => {
+      applyStoredLocale('en-US')
+    })
+
+    expect(
+      await screen.findByText('Tianxuan · Cloud-Native Runtime & Thread Pool Analytics'),
+    ).toBeInTheDocument()
+    const enCatalog = reportCatalog.mock.calls.at(-1)?.[0] as
+      | { pages: readonly { pattern: string; label?: string }[] }
+      | undefined
+    expect(
+      enCatalog?.pages.some(
+        (p) => p.pattern === '/k8s/workloads' && p.label === 'K8s Workloads',
+      ),
+    ).toBe(true)
   })
 })
