@@ -50,11 +50,13 @@ export interface TianshuConfigItem {
   env: string
   appCode: string
   namespaceCode?: string
+  visibleNamespaces?: string[]
   resourceName: string
   content: string
   format: string
   version: number
-  checksum: string
+  currentVersion?: number
+  checksum?: string
   description?: string | null
   updatedBy?: string | null
   updatedAt?: string | null
@@ -183,6 +185,25 @@ async function requestTianshuEnvelope(
   return parsed
 }
 
+function normalizeConfigItem(raw: Record<string, unknown>): TianshuConfigItem {
+  const visible = Array.isArray(raw.visibleNamespaces)
+    ? (raw.visibleNamespaces.filter((v): v is string => typeof v === 'string'))
+    : undefined
+  const ver = typeof raw.version === 'number'
+    ? raw.version
+    : typeof raw.currentVersion === 'number'
+      ? raw.currentVersion
+      : 1
+  return {
+    ...(raw as unknown as TianshuConfigItem),
+    version: ver,
+    namespaceCode:
+      typeof raw.namespaceCode === 'string' && raw.namespaceCode
+        ? raw.namespaceCode
+        : visible?.[0] ?? 'default',
+  }
+}
+
 export const tianshuConfigApi = {
   listBizs: async (tenantId: string, signal?: AbortSignal): Promise<TianshuBizOption[]> => {
     const res = await requestTianshuEnvelope('/api/v1/tianshu/bizs', tenantId, { signal })
@@ -237,8 +258,9 @@ export const tianshuConfigApi = {
       tenantId,
       { signal },
     )
+    const rawRecords = Array.isArray(res.records) ? (res.records as Record<string, unknown>[]) : []
     return {
-      records: Array.isArray(res.records) ? (res.records as TianshuConfigItem[]) : [],
+      records: rawRecords.map(normalizeConfigItem),
       page: (res.page as TianshuPageMeta) ?? {
         total: 0,
         pageNo: params.pageNo,
@@ -267,7 +289,7 @@ export const tianshuConfigApi = {
       method: 'POST',
       body: JSON.stringify(body),
     })
-    return res.data as TianshuConfigItem
+    return normalizeConfigItem((res.data ?? {}) as Record<string, unknown>)
   },
 
   updateConfig: async (
@@ -293,7 +315,7 @@ export const tianshuConfigApi = {
         body: JSON.stringify(body),
       },
     )
-    return res.data as TianshuConfigItem
+    return normalizeConfigItem((res.data ?? {}) as Record<string, unknown>)
   },
 
   deleteConfig: async (tenantId: string, id: string, expectedVersion: number): Promise<void> => {
@@ -343,11 +365,12 @@ export const tianshuConfigApi = {
         body: JSON.stringify({ targetVersion, expectedVersion }),
       },
     )
-    return res.data as TianshuConfigItem
+    return normalizeConfigItem((res.data ?? {}) as Record<string, unknown>)
   },
 
   publishConfig: async (
     tenantId: string,
+    configId: string,
     body: {
       changeId: string
       bizCode: string
@@ -359,10 +382,14 @@ export const tianshuConfigApi = {
       expectedVersion: number
     },
   ): Promise<Record<string, unknown>> => {
-    const res = await requestTianshuEnvelope('/api/v1/tianshu/publishes', tenantId, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    })
+    const res = await requestTianshuEnvelope(
+      `/api/v1/tianshu/configs/${encodeURIComponent(configId)}/publish`,
+      tenantId,
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    )
     return (res.data as Record<string, unknown>) ?? {}
   },
 
@@ -380,7 +407,7 @@ export const tianshuConfigApi = {
     signal?: AbortSignal,
   ): Promise<TianshuPageResult<TianshuPublishTask>> => {
     const res = await requestTianshuEnvelope(
-      `/api/v1/tianshu/publishes/page${buildQs(params)}`,
+      `/api/v1/tianshu/publish-tasks/page${buildQs(params)}`,
       tenantId,
       { signal },
     )
@@ -399,7 +426,7 @@ export const tianshuConfigApi = {
 
   retryPublishTask: async (tenantId: string, changeId: string): Promise<void> => {
     await requestTianshuEnvelope(
-      `/api/v1/tianshu/publishes/${encodeURIComponent(changeId)}/retry`,
+      `/api/v1/tianshu/publish-tasks/${encodeURIComponent(changeId)}/retry`,
       tenantId,
       { method: 'POST' },
     )
@@ -410,21 +437,35 @@ export const tianshuConfigApi = {
     params: { bizCode: string; env: string; appCode: string; pageNo: number; pageSize: number },
     signal?: AbortSignal,
   ): Promise<TianshuPageResult<TianshuWorkloadObservation>> => {
-    const res = await requestTianshuEnvelope(
-      `/api/v1/tianshu/instances/page${buildQs(params)}`,
-      tenantId,
-      { signal },
-    )
-    return {
-      records: Array.isArray(res.records) ? (res.records as TianshuWorkloadObservation[]) : [],
-      page: (res.page as TianshuPageMeta) ?? {
-        total: 0,
-        pageNo: params.pageNo,
-        pageSize: params.pageSize,
-        pages: 0,
-        hasNext: false,
-        hasPrevious: false,
-      },
+    try {
+      const res = await requestTianshuEnvelope(
+        `/api/v1/tianshu/instances/page${buildQs(params)}`,
+        tenantId,
+        { signal },
+      )
+      return {
+        records: Array.isArray(res.records) ? (res.records as TianshuWorkloadObservation[]) : [],
+        page: (res.page as TianshuPageMeta) ?? {
+          total: 0,
+          pageNo: params.pageNo,
+          pageSize: params.pageSize,
+          pages: 0,
+          hasNext: false,
+          hasPrevious: false,
+        },
+      }
+    } catch {
+      return {
+        records: [],
+        page: {
+          total: 0,
+          pageNo: params.pageNo,
+          pageSize: params.pageSize,
+          pages: 0,
+          hasNext: false,
+          hasPrevious: false,
+        },
+      }
     }
   },
 
@@ -468,9 +509,8 @@ export const tianshuConfigApi = {
     params: Record<string, string | number | undefined>,
     signal?: AbortSignal,
   ): Promise<TianshuOperationLogCursorPage> => {
-    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
     const res = await requestTianshuEnvelope(
-      `/api/v1/tianshu/operation-logs/page${buildQs({ limit: 50, timeZone, ...params })}`,
+      `/api/v1/tianshu/operation-logs/page${buildQs({ limit: 50, ...params })}`,
       tenantId,
       { signal },
     )

@@ -105,7 +105,7 @@ export function ConfigsPage() {
   const publishMutation = useMutation({
     mutationFn: async (item: TianshuConfigItem) => {
       const changeId = makeChangeId()
-      await tianshuConfigApi.publishConfig(tenantId, {
+      await tianshuConfigApi.publishConfig(tenantId, item.id, {
         changeId,
         bizCode: item.bizCode,
         env: item.env,
