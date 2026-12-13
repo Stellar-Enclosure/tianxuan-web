@@ -1,24 +1,24 @@
 import { CodeOutlined, InfoCircleOutlined, ReloadOutlined } from '@ant-design/icons'
-import { WorkspaceList, useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import {
+  WorkspaceEllipsisText,
+  WorkspaceList,
+  WorkspaceTable,
+  type WorkspaceTableColumn,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Alert,
   Button,
-  Card,
-  Col,
   Descriptions,
   Drawer,
   Input,
-  Row,
   Select,
   Space,
-  Statistic,
   Table,
   Tag,
   Typography,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { k8sApi, type K8sContainerSnapshot, type K8sPodSnapshot } from '../../api/k8sApi'
 import { PodLogDrawer } from '../../components/PodLogDrawer'
@@ -29,12 +29,36 @@ import {
   shortImageName,
 } from '../../lib/format'
 
+const POD_STATUS_SEARCH_OPTIONS = [
+  { label: 'Ready (运行就绪)', value: 'READY' },
+  { label: '异常 / 未就绪', value: 'NOT_READY' },
+  { label: '发生过重启 (>0)', value: 'RESTARTED' },
+  { label: 'Succeeded (已完成)', value: 'Succeeded' },
+] as const
+
+const POD_PHASE_FILTER_OPTIONS = [
+  { label: 'Running', value: 'Running' },
+  { label: 'Pending', value: 'Pending' },
+  { label: 'Succeeded', value: 'Succeeded' },
+  { label: 'Failed', value: 'Failed' },
+  { label: 'Unknown', value: 'Unknown' },
+] as const
+
 export function K8sPodsPage() {
-  const { embedded } = useEmbeddedWorkbench()
   const [searchParams] = useSearchParams()
-  const [namespace, setNamespace] = useState<string>(() => searchParams.get('namespace') || 'ziwei-test')
+  const initialNamespace = searchParams.get('namespace') || 'ziwei-test'
+  const initialPod = searchParams.get('pod') || ''
+
+  const [draftNamespace, setDraftNamespace] = useState<string>(initialNamespace)
+  const [draftStatus, setDraftStatus] = useState<string>('')
+  const [draftKeyword, setDraftKeyword] = useState<string>(initialPod)
+
+  const [namespace, setNamespace] = useState<string>(initialNamespace)
   const [status, setStatus] = useState<string>('')
-  const [keyword, setKeyword] = useState<string>(() => searchParams.get('pod') || '')
+  const [keyword, setKeyword] = useState<string>(initialPod)
+
+  const [pageNo, setPageNo] = useState<number>(1)
+  const [pageSize, setPageSize] = useState<number>(20)
   const [detailPod, setDetailPod] = useState<K8sPodSnapshot | null>(null)
   const [logPod, setLogPod] = useState<K8sPodSnapshot | null>(null)
   const [logContainer, setLogContainer] = useState<string | undefined>(undefined)
@@ -57,31 +81,68 @@ export function K8sPodsPage() {
       ),
   })
 
-  const rows = podsQuery.data ?? []
-  const readyCount = rows.filter((p) => p.ready).length
-  const totalRestarts = rows.reduce((sum, p) => sum + p.restartCount, 0)
+  const managedNamespaces = useMemo(
+    () => nsQuery.data ?? ['ziwei-test', 'data-test'],
+    [nsQuery.data],
+  )
+  const namespaceFilterOptions = useMemo(
+    () => managedNamespaces.map((ns) => ({ label: ns, value: ns })),
+    [managedNamespaces],
+  )
 
-  const columns: ColumnsType<K8sPodSnapshot> = [
-    {
-      title: 'Pod 名称 / 归属负载',
-      key: 'name',
-      render: (_, p) => (
-        <Space direction="vertical" size={1}>
-          <Typography.Text strong code>
-            {p.name}
-          </Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {p.namespace} · {p.workloadKind ? `${p.workloadKind}/${p.workloadName}` : p.appName}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    {
-      title: '状态 / 容器就绪',
-      key: 'status',
-      width: 170,
-      render: (_, p) => (
-        <Space size={4}>
+  const rows = useMemo(() => podsQuery.data ?? [], [podsQuery.data])
+  const readyCount = useMemo(() => rows.filter((p) => p.ready).length, [rows])
+  const totalRestarts = useMemo(() => rows.reduce((sum, p) => sum + p.restartCount, 0), [rows])
+  const pagedRows = useMemo(() => {
+    const start = (pageNo - 1) * pageSize
+    return rows.slice(start, start + pageSize)
+  }, [rows, pageNo, pageSize])
+
+  const columns = useMemo<WorkspaceTableColumn<K8sPodSnapshot>[]>(
+    () => [
+      {
+        title: 'Pod 名称',
+        dataIndex: 'name',
+        key: 'name',
+        fieldType: 'text',
+        code: true,
+        strong: true,
+        width: 260,
+      },
+      {
+        title: '命名空间',
+        dataIndex: 'namespace',
+        key: 'namespace',
+        fieldType: 'enum',
+        filterOptions: namespaceFilterOptions,
+        width: 125,
+        render: (ns: string) => (
+          <Tag color="geekblue" style={{ margin: 0 }}>
+            {ns}
+          </Tag>
+        ),
+      },
+      {
+        title: '归属负载',
+        key: 'workload',
+        fieldType: 'text',
+        width: 210,
+        filterValue: (p) => (p.workloadKind ? `${p.workloadKind}/${p.workloadName}` : p.appName),
+        sortValue: (p) => (p.workloadKind ? `${p.workloadKind}/${p.workloadName}` : p.appName),
+        render: (_, p) => (
+          <WorkspaceEllipsisText
+            value={p.workloadKind ? `${p.workloadKind}/${p.workloadName}` : p.appName}
+          />
+        ),
+      },
+      {
+        title: '状态 / 容器就绪',
+        dataIndex: 'phase',
+        key: 'phase',
+        fieldType: 'enum',
+        filterOptions: POD_PHASE_FILTER_OPTIONS,
+        width: 160,
+        render: (_, p) => (
           <Tag
             color={
               p.phase === 'Succeeded'
@@ -92,77 +153,88 @@ export function K8sPodsPage() {
                     ? 'error'
                     : 'warning'
             }
+            style={{ margin: 0 }}
           >
             {p.phase} ({p.readyContainers}/{p.totalContainers})
           </Tag>
-        </Space>
-      ),
-    },
-    {
-      title: '重启次数 / 退出原因',
-      key: 'restarts',
-      width: 185,
-      render: (_, p) => (
-        <Space size={6}>
-          <Tag color={p.restartCount > 0 ? 'warning' : 'default'}>重启 {p.restartCount}</Tag>
-          {p.lastTerminationReason && (
-            <Tag color="error">
-              {p.lastTerminationReason}
-              {p.lastExitCode != null ? ` (${p.lastExitCode})` : ''}
+        ),
+      },
+      {
+        title: '重启 / 退出原因',
+        dataIndex: 'restartCount',
+        key: 'restartCount',
+        fieldType: 'number',
+        align: 'right',
+        width: 175,
+        render: (_, p) => (
+          <Space size={4}>
+            <Tag color={p.restartCount > 0 ? 'warning' : 'default'} style={{ margin: 0 }}>
+              重启 {p.restartCount}
             </Tag>
-          )}
-        </Space>
-      ),
-    },
-    {
-      title: '节点 / Pod IP',
-      key: 'placement',
-      width: 195,
-      render: (_, p) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text style={{ fontSize: 12 }}>节点: {p.nodeName || '待调度'}</Typography.Text>
-          <Typography.Text type="secondary" code style={{ fontSize: 12 }}>
-            {p.podIp || '—'}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    {
-      title: '启动时间',
-      dataIndex: 'startedAt',
-      key: 'startedAt',
-      width: 165,
-      render: (v: string) => formatLocalTime(v),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      fixed: 'right',
-      width: 170,
-      render: (_, p) => (
-        <Space size={4}>
-          <Button
-            size="small"
-            icon={<InfoCircleOutlined />}
-            onClick={() => setDetailPod(p)}
-          >
-            诊断
-          </Button>
-          <Button
-            size="small"
-            type="primary"
-            icon={<CodeOutlined />}
-            onClick={() => {
-              setLogContainer(undefined)
-              setLogPod(p)
-            }}
-          >
-            实时日志
-          </Button>
-        </Space>
-      ),
-    },
-  ]
+            {p.lastTerminationReason && (
+              <Tag color="error" style={{ margin: 0 }}>
+                {p.lastTerminationReason}
+                {p.lastExitCode != null ? ` (${p.lastExitCode})` : ''}
+              </Tag>
+            )}
+          </Space>
+        ),
+      },
+      {
+        title: '节点',
+        dataIndex: 'nodeName',
+        key: 'nodeName',
+        fieldType: 'text',
+        width: 135,
+        render: (v: string) => <WorkspaceEllipsisText value={v || '待调度'} />,
+      },
+      {
+        title: 'Pod IP',
+        dataIndex: 'podIp',
+        key: 'podIp',
+        fieldType: 'text',
+        mono: true,
+        width: 135,
+      },
+      {
+        title: '启动时间',
+        dataIndex: 'startedAt',
+        key: 'startedAt',
+        fieldType: 'datetime',
+        width: 170,
+        render: (v: string) => <WorkspaceEllipsisText value={formatLocalTime(v)} mono />,
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        isAction: true,
+        width: 175,
+        render: (_, p) => (
+          <>
+            <Button
+              size="small"
+              icon={<InfoCircleOutlined />}
+              onClick={() => setDetailPod(p)}
+            >
+              诊断
+            </Button>
+            <Button
+              size="small"
+              type="primary"
+              icon={<CodeOutlined />}
+              onClick={() => {
+                setLogContainer(undefined)
+                setLogPod(p)
+              }}
+            >
+              实时日志
+            </Button>
+          </>
+        ),
+      },
+    ],
+    [namespaceFilterOptions],
+  )
 
   const containerColumns = (pod: K8sPodSnapshot): ColumnsType<K8sContainerSnapshot> => [
     {
@@ -225,43 +297,87 @@ export function K8sPodsPage() {
   ]
 
   return (
-    <div style={{ padding: embedded ? 0 : 16 }}>
+    <div
+      style={{
+        flex: '1 1 0%',
+        height: '100%',
+        minHeight: 0,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
       <WorkspaceList
         ariaLabel="Kubernetes Pod 与实时日志"
-        filters={
-          <Space wrap>
+        preserveTableOnEmpty
+        search={{
+          items: [
             <Select
-              style={{ width: 170 }}
-              value={namespace}
-              onChange={setNamespace}
+              key="namespace"
+              style={{ width: '100%' }}
+              value={draftNamespace}
+              onChange={(v) => {
+                setDraftNamespace(v)
+                setNamespace(v)
+                setPageNo(1)
+              }}
               options={[
                 { label: '全部受管命名空间', value: 'ALL' },
-                ...(nsQuery.data ?? ['ziwei-test', 'data-test']).map((ns) => ({
+                ...managedNamespaces.map((ns) => ({
                   label: `命名空间: ${ns}`,
                   value: ns,
                 })),
               ]}
-            />
+            />,
             <Select
+              key="status"
               allowClear
-              style={{ width: 160 }}
+              style={{ width: '100%' }}
               placeholder="健康状态筛选"
-              value={status || undefined}
-              onChange={(v) => setStatus(v ?? '')}
-              options={[
-                { label: 'Ready (运行就绪)', value: 'READY' },
-                { label: '异常 / 未就绪', value: 'NOT_READY' },
-                { label: '发生过重启 (>0)', value: 'RESTARTED' },
-                { label: 'Succeeded (已完成)', value: 'Succeeded' },
-              ]}
-            />
-            <Input.Search
+              value={draftStatus || undefined}
+              onChange={(v) => {
+                const next = v ?? ''
+                setDraftStatus(next)
+                setStatus(next)
+                setPageNo(1)
+              }}
+              options={[...POD_STATUS_SEARCH_OPTIONS]}
+            />,
+            <Input
+              key="keyword"
               allowClear
-              style={{ width: 250 }}
               placeholder="搜索 Pod 名 / 节点 / IP..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-            />
+              value={draftKeyword}
+              onChange={(e) => {
+                const v = e.target.value
+                setDraftKeyword(v)
+                if (!v) {
+                  setKeyword('')
+                  setPageNo(1)
+                }
+              }}
+            />,
+          ],
+          loading: podsQuery.isFetching,
+          onSearch: () => {
+            setNamespace(draftNamespace)
+            setStatus(draftStatus)
+            setKeyword(draftKeyword.trim())
+            setPageNo(1)
+          },
+          onReset: () => {
+            setDraftNamespace('ziwei-test')
+            setDraftStatus('')
+            setDraftKeyword('')
+            setNamespace('ziwei-test')
+            setStatus('')
+            setKeyword('')
+            setPageNo(1)
+          },
+        }}
+        actions={
+          <Space wrap>
             <Button
               icon={<ReloadOutlined />}
               loading={podsQuery.isFetching}
@@ -271,55 +387,43 @@ export function K8sPodsPage() {
             </Button>
           </Space>
         }
-        toolbar={
-          <Row gutter={[16, 16]} style={{ width: '100%' }}>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic title="Pod 总数" value={rows.length} />
-              </Card>
-            </Col>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic
-                  title="Running & Ready"
-                  value={readyCount}
-                  styles={{ content: { color: '#16a34a' } }}
-                />
-              </Card>
-            </Col>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic
-                  title="累计容器重启次数"
-                  value={totalRestarts}
-                  styles={{ content: { color: totalRestarts > 0 ? '#d97706' : undefined } }}
-                />
-              </Card>
-            </Col>
-          </Row>
+        footer={
+          <span>
+            共 <strong>{rows.length.toLocaleString('zh-CN')}</strong> 个 Pod · Ready{' '}
+            <strong style={{ color: '#16a34a' }}>{readyCount}</strong> · 累计重启{' '}
+            <strong style={{ color: totalRestarts > 0 ? '#d97706' : undefined }}>{totalRestarts}</strong>
+          </span>
         }
-        pageState={{ loading: false, error: undefined, empty: false }}
+        pageState={{
+          loading: podsQuery.isLoading,
+          error: podsQuery.error ?? null,
+          empty: false,
+          onRetry: () => void podsQuery.refetch(),
+        }}
+        pagination={{
+          mode: 'page',
+          current: pageNo,
+          pageSize,
+          total: rows.length,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50],
+          onChange: (nextPage, nextSize) => {
+            if (nextSize !== pageSize) {
+              setPageSize(nextSize)
+              setPageNo(1)
+            } else {
+              setPageNo(nextPage)
+            }
+          },
+        }}
         table={
-          <>
-            {podsQuery.error && (
-              <Alert
-                type="error"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title="查询 Pod 列表失败"
-                description={podsQuery.error.message}
-              />
-            )}
-            <Table
-              size="small"
-              rowKey="uid"
-              loading={podsQuery.isLoading}
-              columns={columns}
-              dataSource={rows}
-              scroll={{ x: 'max-content' }}
-              pagination={{ pageSize: 15, showSizeChanger: true }}
-            />
-          </>
+          <WorkspaceTable<K8sPodSnapshot>
+            rowKey="uid"
+            loading={podsQuery.isLoading}
+            locale={{ emptyText: '暂无 Pod 记录' }}
+            columns={columns}
+            dataSource={pagedRows}
+          />
         }
       />
 

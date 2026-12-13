@@ -1,19 +1,26 @@
-import { SyncOutlined } from '@ant-design/icons'
-import { WorkspaceList, useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { ReloadOutlined, SyncOutlined } from '@ant-design/icons'
+import {
+  WorkspaceList,
+  WorkspaceTable,
+  type WorkspaceTableColumn,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Button, Modal, Space, Table, Tag, Typography, message } from 'antd'
-import type { ColumnsType } from 'antd/es/table'
-import { useState } from 'react'
+import { Button, Modal, Space, Tag, message } from 'antd'
+import { useMemo, useState } from 'react'
 import { tianshuConfigApi, type TianshuCacheCheckRow } from '../../api/tianshuConfigApi'
 import { useAuth } from '../../auth/AuthContext'
 import {
   emptyTianshuScope,
-  TianshuScopeFilter,
+  useTianshuScopeFilterItems,
   type TianshuScopeValue,
 } from '../../components/TianshuScopeFilter'
 
+const MATCHED_FILTER_OPTIONS = [
+  { label: '一致 (MATCHED)', value: 'true' },
+  { label: '不一致 (DRIFT)', value: 'false' },
+] as const
+
 export function CachePage() {
-  const { embedded } = useEmbeddedWorkbench()
   const { tenantId } = useAuth()
   const queryClient = useQueryClient()
   const [messageApi, contextHolder] = message.useMessage()
@@ -21,7 +28,13 @@ export function CachePage() {
 
   const [draft, setDraft] = useState<TianshuScopeValue>({ ...emptyTianshuScope })
   const [submitted, setSubmitted] = useState<TianshuScopeValue | null>(null)
-  const [page, setPage] = useState({ pageNo: 1, pageSize: 10 })
+  const [page, setPage] = useState({ pageNo: 1, pageSize: 20 })
+
+  const scopeFilterItems = useTianshuScopeFilterItems({
+    value: draft,
+    onChange: setDraft,
+    includeNamespace: false,
+  })
 
   const checkQuery = useQuery({
     enabled: submitted !== null,
@@ -65,6 +78,12 @@ export function CachePage() {
     setPage((p) => ({ ...p, pageNo: 1 }))
   }
 
+  const handleReset = () => {
+    setDraft({ ...emptyTianshuScope })
+    setSubmitted(null)
+    setPage((p) => ({ pageNo: 1, pageSize: p.pageSize }))
+  }
+
   const handleRebuild = () => {
     const target = submitted ?? draft
     if (!target.bizCode || !target.env || !target.appCode) {
@@ -80,32 +99,101 @@ export function CachePage() {
     })
   }
 
-  const columns: ColumnsType<TianshuCacheCheckRow> = [
-    { title: '资源名', dataIndex: 'resourceName', render: (v: string) => <Typography.Text strong>{v}</Typography.Text> },
-    { title: '数据库版本', dataIndex: 'dbVersion', render: (v?: number | null) => (v != null ? `v${v}` : '—') },
-    { title: 'Redis 缓存版本', dataIndex: 'cacheVersion', render: (v?: number | null) => (v != null ? `v${v}` : '—') },
-    {
-      title: '一致性状态',
-      dataIndex: 'matched',
-      render: (ok: boolean) =>
-        ok ? <Tag color="success">一致 (MATCHED)</Tag> : <Tag color="error">不一致 (DRIFT)</Tag>,
-    },
-    { title: 'DB 摘要', dataIndex: 'dbChecksum', ellipsis: true },
-    { title: '缓存摘要', dataIndex: 'cacheChecksum', ellipsis: true },
-  ]
+  const columns = useMemo<WorkspaceTableColumn<TianshuCacheCheckRow>[]>(
+    () => [
+      {
+        title: '资源名',
+        dataIndex: 'resourceName',
+        key: 'resourceName',
+        fieldType: 'text',
+        strong: true,
+        width: 220,
+      },
+      {
+        title: '数据库版本',
+        dataIndex: 'dbVersion',
+        key: 'dbVersion',
+        fieldType: 'number',
+        align: 'right',
+        width: 120,
+        mono: true,
+        render: (v?: number | null) => (v != null ? `v${v}` : '—'),
+      },
+      {
+        title: 'Redis 缓存版本',
+        dataIndex: 'cacheVersion',
+        key: 'cacheVersion',
+        fieldType: 'number',
+        align: 'right',
+        width: 135,
+        mono: true,
+        render: (v?: number | null) => (v != null ? `v${v}` : '—'),
+      },
+      {
+        title: '一致性状态',
+        dataIndex: 'matched',
+        key: 'matched',
+        fieldType: 'enum',
+        filterOptions: MATCHED_FILTER_OPTIONS,
+        filterValue: (r) => String(r.matched),
+        width: 160,
+        render: (ok: boolean) =>
+          ok ? (
+            <Tag color="success" style={{ margin: 0 }}>
+              一致 (MATCHED)
+            </Tag>
+          ) : (
+            <Tag color="error" style={{ margin: 0 }}>
+              不一致 (DRIFT)
+            </Tag>
+          ),
+      },
+      {
+        title: 'DB 摘要',
+        dataIndex: 'dbChecksum',
+        key: 'dbChecksum',
+        fieldType: 'text',
+        mono: true,
+        width: 210,
+      },
+      {
+        title: '缓存摘要',
+        dataIndex: 'cacheChecksum',
+        key: 'cacheChecksum',
+        fieldType: 'text',
+        mono: true,
+        width: 210,
+      },
+    ],
+    [],
+  )
 
   return (
-    <div style={{ padding: embedded ? 0 : 16 }}>
+    <div
+      style={{
+        flex: '1 1 0%',
+        height: '100%',
+        minHeight: 0,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
       {contextHolder}
       {modalContextHolder}
       <WorkspaceList
         ariaLabel="配置缓存一致性"
-        filters={
+        preserveTableOnEmpty
+        search={{
+          items: scopeFilterItems,
+          searchLabel: '执行校验',
+          loading: checkQuery.isFetching,
+          onSearch: handleCheck,
+          onReset: handleReset,
+        }}
+        actions={
           <Space wrap>
-            <TianshuScopeFilter value={draft} onChange={setDraft} includeNamespace={false} />
-            <Button type="primary" onClick={handleCheck}>
-              执行一致性校验
-            </Button>
             <Button
               danger
               icon={<SyncOutlined />}
@@ -114,26 +202,48 @@ export function CachePage() {
             >
               重建作用域缓存
             </Button>
+            <Button
+              disabled={!submitted}
+              icon={<ReloadOutlined />}
+              loading={checkQuery.isFetching}
+              onClick={() => void checkQuery.refetch()}
+            >
+              刷新
+            </Button>
           </Space>
         }
-        pageState={{ loading: false, error: undefined, empty: false }}
+        pageState={{
+          loading: submitted !== null && checkQuery.isLoading,
+          error: checkQuery.error ?? null,
+          empty: false,
+          onRetry: () => void checkQuery.refetch(),
+        }}
+        pagination={{
+          mode: 'page',
+          current: submitted ? (checkQuery.data?.page.pageNo ?? page.pageNo) : 1,
+          pageSize: submitted ? (checkQuery.data?.page.pageSize ?? page.pageSize) : page.pageSize,
+          total: submitted ? (checkQuery.data?.page.total ?? 0) : 0,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50],
+          onChange: (pageNo, pageSize) =>
+            setPage((prev) => ({
+              pageNo: pageSize !== prev.pageSize ? 1 : pageNo,
+              pageSize,
+            })),
+        }}
         table={
-          submitted === null ? (
-            <Alert
-              type="info"
-              showIcon
-              title="选择 业务域 / 环境 / 应用 并点击【执行一致性校验】，即可对比 PostgreSQL 主库与 Redis Cluster 配置快照摘要。"
-            />
-          ) : (
-            <Table
-              size="small"
-              rowKey="resourceName"
-              loading={checkQuery.isLoading}
-              columns={columns}
-              dataSource={checkQuery.data?.records ?? []}
-              pagination={false}
-            />
-          )
+          <WorkspaceTable<TianshuCacheCheckRow>
+            rowKey="resourceName"
+            loading={submitted !== null && checkQuery.isLoading}
+            locale={{
+              emptyText:
+                submitted === null
+                  ? '请选择 业务域 / 环境 / 应用 并点击【执行校验】，对比 PostgreSQL 主库与 Redis Cluster 配置快照摘要'
+                  : '暂无缓存比对记录',
+            }}
+            columns={columns}
+            dataSource={submitted ? (checkQuery.data?.records ?? []) : []}
+          />
         }
       />
     </div>

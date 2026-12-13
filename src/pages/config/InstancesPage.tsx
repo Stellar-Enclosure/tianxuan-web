@@ -1,25 +1,40 @@
 import { ReloadOutlined } from '@ant-design/icons'
-import { WorkspaceList, useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import {
+  WorkspaceEllipsisText,
+  WorkspaceList,
+  WorkspaceTable,
+  type WorkspaceTableColumn,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Button, Space, Table, Tag, Typography } from 'antd'
-import type { ColumnsType } from 'antd/es/table'
-import { useState } from 'react'
+import { Button, Space, Tag, Typography, message } from 'antd'
+import { useMemo, useState } from 'react'
 import { tianshuConfigApi, type TianshuWorkloadObservation } from '../../api/tianshuConfigApi'
 import { useAuth } from '../../auth/AuthContext'
 import {
   emptyTianshuScope,
-  TianshuScopeFilter,
+  useTianshuScopeFilterItems,
   type TianshuScopeValue,
 } from '../../components/TianshuScopeFilter'
 import { formatLocalTime } from '../../lib/format'
 
+const INSTANCE_STATUS_OPTIONS = [
+  { label: 'FRESH', value: 'FRESH' },
+  { label: 'STALE', value: 'STALE' },
+  { label: 'EXPIRED', value: 'EXPIRED' },
+] as const
+
 export function InstancesPage() {
-  const { embedded } = useEmbeddedWorkbench()
   const { tenantId } = useAuth()
+  const [messageApi, contextHolder] = message.useMessage()
   const [draft, setDraft] = useState<TianshuScopeValue>({ ...emptyTianshuScope })
   const [submitted, setSubmitted] = useState<TianshuScopeValue | null>(null)
-  const [scopeWarn, setScopeWarn] = useState(false)
-  const [page, setPage] = useState({ pageNo: 1, pageSize: 10 })
+  const [page, setPage] = useState({ pageNo: 1, pageSize: 20 })
+
+  const scopeFilterItems = useTianshuScopeFilterItems({
+    value: draft,
+    onChange: setDraft,
+    includeNamespace: false,
+  })
 
   const instancesQuery = useQuery({
     enabled: submitted !== null,
@@ -40,54 +55,114 @@ export function InstancesPage() {
 
   const handleSearch = () => {
     if (!draft.bizCode || !draft.env || !draft.appCode) {
-      setScopeWarn(true)
+      messageApi.warning('请先选择完整的 业务域 (bizCode) + 环境 (env) + 应用 (appCode) 后查询')
       return
     }
-    setScopeWarn(false)
     setSubmitted({ ...draft })
     setPage((p) => ({ ...p, pageNo: 1 }))
   }
 
-  const columns: ColumnsType<TianshuWorkloadObservation> = [
-    {
-      title: '目标绑定 ID',
-      dataIndex: 'targetBindingId',
-      render: (v: string) => <Typography.Text code>{v}</Typography.Text>,
-    },
-    {
-      title: '集群 / K8s 命名空间',
-      render: (_, r) => `${r.clusterId} / ${r.k8sNamespace}`,
-    },
-    {
-      title: '观测状态',
-      render: (_, r) => (
-        <Space size={4}>
-          <Tag color={r.status === 'FRESH' ? 'success' : 'warning'}>{r.status}</Tag>
-          {r.reasonCode && <Typography.Text code type="secondary">{r.reasonCode}</Typography.Text>}
-        </Space>
-      ),
-    },
-    {
-      title: '期望副本数',
-      dataIndex: 'desiredReplicas',
-      render: (v?: number | null) => v ?? '—',
-    },
-    {
-      title: '观测时间 / 有效期至',
-      render: (_, r) => `${formatLocalTime(r.observedAt)} ~ ${formatLocalTime(r.validUntil)}`,
-    },
-  ]
+  const handleReset = () => {
+    setDraft({ ...emptyTianshuScope })
+    setSubmitted(null)
+    setPage((p) => ({ pageNo: 1, pageSize: p.pageSize }))
+  }
+
+  const columns = useMemo<WorkspaceTableColumn<TianshuWorkloadObservation>[]>(
+    () => [
+      {
+        title: '目标绑定 ID',
+        dataIndex: 'targetBindingId',
+        key: 'targetBindingId',
+        fieldType: 'text',
+        code: true,
+        width: 240,
+      },
+      {
+        title: '集群 / K8s 命名空间',
+        key: 'cluster',
+        fieldType: 'text',
+        width: 220,
+        filterValue: (r) => `${r.clusterId} / ${r.k8sNamespace}`,
+        sortValue: (r) => `${r.clusterId}/${r.k8sNamespace}`,
+        render: (_, r) => (
+          <WorkspaceEllipsisText value={`${r.clusterId} / ${r.k8sNamespace}`} />
+        ),
+      },
+      {
+        title: '观测状态',
+        dataIndex: 'status',
+        key: 'status',
+        fieldType: 'enum',
+        filterOptions: INSTANCE_STATUS_OPTIONS,
+        width: 190,
+        render: (_, r) => (
+          <Space size={4}>
+            <Tag color={r.status === 'FRESH' ? 'success' : 'warning'} style={{ margin: 0 }}>
+              {r.status}
+            </Tag>
+            {r.reasonCode && (
+              <Typography.Text code type="secondary">
+                {r.reasonCode}
+              </Typography.Text>
+            )}
+          </Space>
+        ),
+      },
+      {
+        title: '期望副本数',
+        dataIndex: 'desiredReplicas',
+        key: 'desiredReplicas',
+        fieldType: 'number',
+        align: 'right',
+        width: 115,
+        mono: true,
+        render: (v?: number | null) => v ?? '—',
+      },
+      {
+        title: '观测时间',
+        dataIndex: 'observedAt',
+        key: 'observedAt',
+        fieldType: 'datetime',
+        width: 175,
+        render: (v?: string | null) => <WorkspaceEllipsisText value={formatLocalTime(v)} mono />,
+      },
+      {
+        title: '有效期至',
+        dataIndex: 'validUntil',
+        key: 'validUntil',
+        fieldType: 'datetime',
+        width: 175,
+        render: (v?: string | null) => <WorkspaceEllipsisText value={formatLocalTime(v)} mono />,
+      },
+    ],
+    [],
+  )
 
   return (
-    <div style={{ padding: embedded ? 0 : 16 }}>
+    <div
+      style={{
+        flex: '1 1 0%',
+        height: '100%',
+        minHeight: 0,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
+      {contextHolder}
       <WorkspaceList
         ariaLabel="配置客户端工作负载实例"
-        filters={
+        preserveTableOnEmpty
+        search={{
+          items: scopeFilterItems,
+          loading: instancesQuery.isFetching,
+          onSearch: handleSearch,
+          onReset: handleReset,
+        }}
+        actions={
           <Space wrap>
-            <TianshuScopeFilter value={draft} onChange={setDraft} includeNamespace={false} />
-            <Button type="primary" onClick={handleSearch}>
-              查询客户端实例
-            </Button>
             <Button
               disabled={!submitted}
               icon={<ReloadOutlined />}
@@ -98,46 +173,38 @@ export function InstancesPage() {
             </Button>
           </Space>
         }
-        pageState={{ loading: false, error: undefined, empty: false }}
+        pageState={{
+          loading: submitted !== null && instancesQuery.isLoading,
+          error: instancesQuery.error ?? null,
+          empty: false,
+          onRetry: () => void instancesQuery.refetch(),
+        }}
+        pagination={{
+          mode: 'page',
+          current: submitted ? (instancesQuery.data?.page.pageNo ?? page.pageNo) : 1,
+          pageSize: submitted ? (instancesQuery.data?.page.pageSize ?? page.pageSize) : page.pageSize,
+          total: submitted ? (instancesQuery.data?.page.total ?? 0) : 0,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50],
+          onChange: (pageNo, pageSize) =>
+            setPage((prev) => ({
+              pageNo: pageSize !== prev.pageSize ? 1 : pageNo,
+              pageSize,
+            })),
+        }}
         table={
-          <>
-            {scopeWarn && (
-              <Alert
-                type="warning"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title="请先选择完整的 业务域 (bizCode) + 环境 (env) + 应用 (appCode) 后查询配置客户端实例。"
-              />
-            )}
-            {submitted === null ? (
-              <Alert
-                type="info"
-                showIcon
-                title="选择作用域（业务域 / 环境 / 应用）以查看动态配置投递客户端实例状态；全集群容器运行态请使用左侧【K8s 云原生面板】。"
-              />
-            ) : (
-              <Table
-                size="small"
-                rowKey="targetBindingId"
-                loading={instancesQuery.isLoading}
-                columns={columns}
-                dataSource={instancesQuery.data?.records ?? []}
-                pagination={false}
-              />
-            )}
-          </>
-        }
-        pagination={
-          submitted
-            ? {
-                mode: 'page',
-                current: instancesQuery.data?.page.pageNo ?? page.pageNo,
-                pageSize: instancesQuery.data?.page.pageSize ?? page.pageSize,
-                total: instancesQuery.data?.page.total ?? 0,
-                showSizeChanger: true,
-                onChange: (pageNo, pageSize) => setPage({ pageNo, pageSize }),
-              }
-            : undefined
+          <WorkspaceTable<TianshuWorkloadObservation>
+            rowKey="targetBindingId"
+            loading={submitted !== null && instancesQuery.isLoading}
+            locale={{
+              emptyText:
+                submitted === null
+                  ? '请选择 业务域 / 环境 / 应用 并点击【查询】以查看动态配置投递客户端实例状态'
+                  : '暂无配置客户端实例数据',
+            }}
+            columns={columns}
+            dataSource={submitted ? (instancesQuery.data?.records ?? []) : []}
+          />
         }
       />
     </div>

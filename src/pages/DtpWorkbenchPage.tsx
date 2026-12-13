@@ -1,4 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  LineChartOutlined,
+  ReloadOutlined,
+  SettingOutlined,
+} from '@ant-design/icons'
+import {
+  WorkspaceEllipsisText,
+  WorkspaceList,
+  WorkspaceTable,
+  type WorkspaceTableColumn,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import {
   Alert,
   Badge,
@@ -17,21 +29,12 @@ import {
   Space,
   Statistic,
   Switch,
-  Table,
   Tabs,
   Tag,
   Typography,
   message,
 } from 'antd'
-import {
-  CheckCircleOutlined,
-  CloseCircleOutlined,
-  LineChartOutlined,
-  ReloadOutlined,
-  SettingOutlined,
-  ThunderboltOutlined,
-} from '@ant-design/icons'
-import type { ColumnsType } from 'antd/es/table'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   dtpApi,
   type DtpAuditRecord,
@@ -39,7 +42,22 @@ import {
   type DtpMetricSeries,
 } from '../api/dtpApi'
 
-const { Title, Text } = Typography
+const { Text } = Typography
+
+const EXECUTOR_MODEL_OPTIONS = [
+  { label: '平台线程池 (PLATFORM)', value: 'PLATFORM' },
+  { label: '虚拟线程 (VIRTUAL)', value: 'VIRTUAL' },
+] as const
+
+const RESIZABLE_FILTER_OPTIONS = [
+  { label: '可动态调参', value: 'true' },
+  { label: '只读', value: 'false' },
+] as const
+
+const AUDIT_SUCCESS_OPTIONS = [
+  { label: '成功', value: 'true' },
+  { label: '失败', value: 'false' },
+] as const
 
 function formatUtcToday(): string {
   const now = new Date()
@@ -78,6 +96,7 @@ function formatTime(value?: string | null): string {
 
 export function DtpWorkbenchPage() {
   const [messageApi, contextHolder] = message.useMessage()
+  const [activeTab, setActiveTab] = useState<'executors' | 'audit' | 'redis'>('executors')
 
   // Service health & apps/instances/executors
   const [serviceStatus, setServiceStatus] = useState<'loading' | 'online' | 'error'>('loading')
@@ -90,6 +109,14 @@ export function DtpWorkbenchPage() {
   const [executors, setExecutors] = useState<DtpExecutorSnapshot[]>([])
   const [loadingExecutors, setLoadingExecutors] = useState(false)
   const [autoRefresh, setAutoRefresh] = useState(true)
+
+  // Executor search & client pagination
+  const [draftExecKeyword, setDraftExecKeyword] = useState<string>('')
+  const [execKeyword, setExecKeyword] = useState<string>('')
+  const [draftExecModel, setDraftExecModel] = useState<string>('')
+  const [execModel, setExecModel] = useState<string>('')
+  const [execPage, setExecPage] = useState<number>(1)
+  const [execPageSize, setExecPageSize] = useState<number>(20)
 
   // Resize / virtual-limit modal
   const [editingExecutor, setEditingExecutor] = useState<DtpExecutorSnapshot | null>(null)
@@ -107,6 +134,7 @@ export function DtpWorkbenchPage() {
   const [auditRecords, setAuditRecords] = useState<DtpAuditRecord[]>([])
   const [auditTotal, setAuditTotal] = useState(0)
   const [auditPage, setAuditPage] = useState(1)
+  const [auditPageSize, setAuditPageSize] = useState(20)
   const [auditLoading, setAuditLoading] = useState(false)
   const [auditFilterApp, setAuditFilterApp] = useState<string>('')
   const [auditFilterExecutor, setAuditFilterExecutor] = useState<string>('')
@@ -115,6 +143,8 @@ export function DtpWorkbenchPage() {
   const [redisDate, setRedisDate] = useState<string>(formatUtcToday())
   const [redisEvents, setRedisEvents] = useState<DtpAuditRecord[]>([])
   const [redisLoading, setRedisLoading] = useState(false)
+  const [redisPage, setRedisPage] = useState<number>(1)
+  const [redisPageSize, setRedisPageSize] = useState<number>(20)
 
   const loadApps = useCallback(async () => {
     try {
@@ -166,14 +196,20 @@ export function DtpWorkbenchPage() {
   }, [])
 
   const loadAuditEvents = useCallback(
-    async (page = 1) => {
+    async (
+      page = 1,
+      size = auditPageSize,
+      overrides?: { appName?: string; executorName?: string },
+    ) => {
+      const nextApp = overrides !== undefined ? overrides.appName : auditFilterApp
+      const nextExec = overrides !== undefined ? overrides.executorName : auditFilterExecutor
       setAuditLoading(true)
       try {
         const res = await dtpApi.queryAuditEvents({
-          appName: auditFilterApp || undefined,
-          executorName: auditFilterExecutor || undefined,
+          appName: nextApp || undefined,
+          executorName: nextExec || undefined,
           page,
-          size: 20,
+          size,
         })
         setAuditRecords(res?.records ?? [])
         setAuditTotal(res?.total ?? 0)
@@ -184,7 +220,7 @@ export function DtpWorkbenchPage() {
         setAuditLoading(false)
       }
     },
-    [auditFilterApp, auditFilterExecutor, messageApi],
+    [auditFilterApp, auditFilterExecutor, auditPageSize, messageApi],
   )
 
   const loadRedisEvents = useCallback(
@@ -197,6 +233,7 @@ export function DtpWorkbenchPage() {
       try {
         const list = await dtpApi.queryRedisEvents(appName, date)
         setRedisEvents(Array.isArray(list) ? list : [])
+        setRedisPage(1)
       } catch (err) {
         messageApi.error(err instanceof Error ? err.message : '加载 Redis 回执失败')
       } finally {
@@ -238,18 +275,21 @@ export function DtpWorkbenchPage() {
     return () => window.clearInterval(timer)
   }, [autoRefresh, loadApps, loadExecutors, selectedApp, selectedInstance])
 
-  const openResizeModal = (record: DtpExecutorSnapshot) => {
-    setEditingExecutor(record)
-    setBatchResize(false)
-    resizeForm.setFieldsValue({
-      corePoolSize: record.corePoolSize ?? 4,
-      maximumPoolSize: record.maximumPoolSize ?? 16,
-      keepAliveSeconds: record.keepAliveSeconds ?? 60,
-      allowCoreThreadTimeOut: record.allowCoreThreadTimeOut ?? false,
-      queueCapacity: record.queueCapacity ?? undefined,
-      concurrencyLimit: record.concurrencyLimit ?? 64,
-    })
-  }
+  const openResizeModal = useCallback(
+    (record: DtpExecutorSnapshot) => {
+      setEditingExecutor(record)
+      setBatchResize(false)
+      resizeForm.setFieldsValue({
+        corePoolSize: record.corePoolSize ?? 4,
+        maximumPoolSize: record.maximumPoolSize ?? 16,
+        keepAliveSeconds: record.keepAliveSeconds ?? 60,
+        allowCoreThreadTimeOut: record.allowCoreThreadTimeOut ?? false,
+        queueCapacity: record.queueCapacity ?? undefined,
+        concurrencyLimit: record.concurrencyLimit ?? 64,
+      })
+    },
+    [resizeForm],
+  )
 
   const handleResizeSubmit = async () => {
     if (!editingExecutor) return
@@ -308,437 +348,691 @@ export function DtpWorkbenchPage() {
     }
   }
 
-  const openMetricsDrawer = async (record: DtpExecutorSnapshot, range = metricsRange) => {
-    setMetricsTarget(record)
-    setLoadingMetrics(true)
-    try {
-      const data = await dtpApi.queryMetrics(record.appName, record.executorName, {
-        instanceId: record.instanceId,
-        range,
-        step: range === '24h' ? '5m' : range === '6h' ? '2m' : '30s',
-      })
-      setMetricsSeries(Array.isArray(data) ? data : [])
-    } catch (err) {
-      messageApi.error(err instanceof Error ? err.message : '查询 Prometheus 指标失败')
-      setMetricsSeries([])
-    } finally {
-      setLoadingMetrics(false)
-    }
-  }
+  const openMetricsDrawer = useCallback(
+    async (record: DtpExecutorSnapshot, range = metricsRange) => {
+      setMetricsTarget(record)
+      setLoadingMetrics(true)
+      try {
+        const data = await dtpApi.queryMetrics(record.appName, record.executorName, {
+          instanceId: record.instanceId,
+          range,
+          step: range === '24h' ? '5m' : range === '6h' ? '2m' : '30s',
+        })
+        setMetricsSeries(Array.isArray(data) ? data : [])
+      } catch (err) {
+        messageApi.error(err instanceof Error ? err.message : '查询 Prometheus 指标失败')
+        setMetricsSeries([])
+      } finally {
+        setLoadingMetrics(false)
+      }
+    },
+    [messageApi, metricsRange],
+  )
+
+  const filteredExecutors = useMemo(() => {
+    const kw = execKeyword.trim().toLowerCase()
+    return executors.filter((item) => {
+      if (execModel === 'VIRTUAL' && !item.virtual) return false
+      if (execModel === 'PLATFORM' && item.virtual) return false
+      if (kw && !item.executorName.toLowerCase().includes(kw)) return false
+      return true
+    })
+  }, [executors, execKeyword, execModel])
+
+  const pagedExecutors = useMemo(() => {
+    const start = (execPage - 1) * execPageSize
+    return filteredExecutors.slice(start, start + execPageSize)
+  }, [filteredExecutors, execPage, execPageSize])
+
+  const pagedRedisEvents = useMemo(() => {
+    const start = (redisPage - 1) * redisPageSize
+    return redisEvents.slice(start, start + redisPageSize)
+  }, [redisEvents, redisPage, redisPageSize])
 
   const summary = useMemo(() => {
     const activeThreads = executors.reduce(
-      (acc, item) => acc + (item.virtual ? Number(item.runningTasks ?? 0) : Number(item.activeCount ?? 0)),
+      (acc, item) =>
+        acc + (item.virtual ? Number(item.runningTasks ?? 0) : Number(item.activeCount ?? 0)),
       0,
     )
     const rejectedTasks = executors.reduce((acc, item) => acc + Number(item.rejectedTasks ?? 0), 0)
     return { activeThreads, rejectedTasks }
   }, [executors])
 
-  const executorColumns: ColumnsType<DtpExecutorSnapshot> = [
-    {
-      title: '执行器名称',
-      dataIndex: 'executorName',
-      key: 'executorName',
-      render: (name: string, record) => (
-        <Space direction="vertical" size={2}>
-          <Text strong>{name}</Text>
-          <Space size={4}>
-            <Tag color={record.virtual ? 'purple' : 'blue'}>{record.executorKind || 'PLATFORM'}</Tag>
-            {record.resizable && <Tag color="green">可动态调参</Tag>}
-          </Space>
-        </Space>
-      ),
-    },
-    {
-      title: '线程 / 并发状态',
-      key: 'threads',
-      render: (_, record) =>
-        record.virtual ? (
-          <Space direction="vertical" size={0}>
-            <Text>
-              运行中 <Text strong>{record.runningTasks ?? 0}</Text> / 上限{' '}
-              <Text strong>{record.concurrencyLimit ?? '-'}</Text>
-            </Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              可用许可: {record.availablePermits ?? '-'}
-            </Text>
-          </Space>
-        ) : (
-          <Space direction="vertical" size={0}>
-            <Text>
-              活跃 <Text strong>{record.activeCount ?? 0}</Text> / 当前{' '}
-              <Text strong>{record.poolSize ?? 0}</Text>
-            </Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              Core {record.corePoolSize ?? '-'} · Max {record.maximumPoolSize ?? '-'} · Peak{' '}
-              {record.largestPoolSize ?? '-'}
-            </Text>
+  const executorColumns = useMemo<WorkspaceTableColumn<DtpExecutorSnapshot>[]>(
+    () => [
+      {
+        title: '执行器名称',
+        dataIndex: 'executorName',
+        key: 'executorName',
+        fieldType: 'text',
+        strong: true,
+        width: 210,
+      },
+      {
+        title: '调度模型',
+        dataIndex: 'executorKind',
+        key: 'executorKind',
+        fieldType: 'enum',
+        filterOptions: EXECUTOR_MODEL_OPTIONS,
+        filterValue: (r) => (r.virtual ? 'VIRTUAL' : 'PLATFORM'),
+        width: 135,
+        render: (_, record) => (
+          <Tag color={record.virtual ? 'purple' : 'blue'} style={{ margin: 0 }}>
+            {record.executorKind || (record.virtual ? 'VIRTUAL' : 'PLATFORM')}
+          </Tag>
+        ),
+      },
+      {
+        title: '调参能力',
+        dataIndex: 'resizable',
+        key: 'resizable',
+        fieldType: 'enum',
+        filterOptions: RESIZABLE_FILTER_OPTIONS,
+        filterValue: (r) => String(Boolean(r.resizable || r.virtual)),
+        width: 110,
+        render: (_, record) =>
+          record.resizable || record.virtual ? (
+            <Tag color="green" style={{ margin: 0 }}>
+              可动态调参
+            </Tag>
+          ) : (
+            <Tag style={{ margin: 0 }}>只读</Tag>
+          ),
+      },
+      {
+        title: '线程 / 并发状态',
+        key: 'threads',
+        fieldType: 'number',
+        align: 'right',
+        width: 230,
+        sortValue: (r) => (r.virtual ? Number(r.runningTasks ?? 0) : Number(r.activeCount ?? 0)),
+        filterValue: (r) => (r.virtual ? Number(r.runningTasks ?? 0) : Number(r.activeCount ?? 0)),
+        render: (_, record) =>
+          record.virtual ? (
+            <WorkspaceEllipsisText
+              value={`运行 ${record.runningTasks ?? 0} / 上限 ${record.concurrencyLimit ?? '-'} (余 ${record.availablePermits ?? '-'})`}
+              mono
+            />
+          ) : (
+            <WorkspaceEllipsisText
+              value={`活跃 ${record.activeCount ?? 0} / 池 ${record.poolSize ?? 0} (Core ${record.corePoolSize ?? '-'} · Max ${record.maximumPoolSize ?? '-'})`}
+              mono
+            />
+          ),
+      },
+      {
+        title: '队列使用率',
+        key: 'queue',
+        fieldType: 'number',
+        align: 'right',
+        width: 200,
+        sortValue: (r) => Number(r.queueSize ?? 0),
+        filterValue: (r) => Number(r.queueSize ?? 0),
+        render: (_, record) => {
+          if (record.virtual) return <Text type="secondary">无界/虚拟调度</Text>
+          const size = record.queueSize ?? 0
+          const cap =
+            record.queueCapacity ??
+            (record.remainingCapacity != null ? size + record.remainingCapacity : 0)
+          const pct = cap > 0 ? Math.min(100, Math.round((size / cap) * 100)) : 0
+          return (
+            <Space size={8}>
+              <Text style={{ fontSize: 12 }}>
+                {size}/{cap || '∞'}
+              </Text>
+              {cap > 0 && (
+                <div style={{ width: 80 }}>
+                  <Progress
+                    percent={pct}
+                    size="small"
+                    showInfo={false}
+                    status={pct >= 85 ? 'exception' : pct >= 60 ? 'active' : 'normal'}
+                  />
+                </div>
+              )}
+            </Space>
+          )
+        },
+      },
+      {
+        title: '任务统计 (完成 / 拒绝 / 失败)',
+        key: 'tasks',
+        fieldType: 'number',
+        align: 'right',
+        width: 220,
+        sortValue: (r) => Number(r.completedTaskCount ?? 0),
+        filterValue: (r) => Number(r.completedTaskCount ?? 0),
+        render: (_, record) => (
+          <Space size={6}>
+            <Text style={{ fontSize: 12 }}>完成 {record.completedTaskCount ?? 0}</Text>
+            <Tag color={(record.rejectedTasks ?? 0) > 0 ? 'error' : 'default'} style={{ margin: 0 }}>
+              拒 {record.rejectedTasks ?? 0}
+            </Tag>
+            <Tag color={(record.failedTasks ?? 0) > 0 ? 'warning' : 'default'} style={{ margin: 0 }}>
+              败 {record.failedTasks ?? 0}
+            </Tag>
           </Space>
         ),
-    },
-    {
-      title: '队列使用率',
-      key: 'queue',
-      render: (_, record) => {
-        if (record.virtual) return <Text type="secondary">无界/虚拟调度</Text>
-        const size = record.queueSize ?? 0
-        const cap = record.queueCapacity ?? (record.remainingCapacity != null ? size + record.remainingCapacity : 0)
-        const pct = cap > 0 ? Math.min(100, Math.round((size / cap) * 100)) : 0
-        return (
-          <div style={{ minWidth: 150 }}>
-            <Text style={{ fontSize: 12 }}>
-              {size} / {cap || '∞'} ({record.queueType || 'Queue'})
-            </Text>
-            {cap > 0 && (
-              <Progress
-                percent={pct}
-                size="small"
-                status={pct >= 85 ? 'exception' : pct >= 60 ? 'active' : 'normal'}
-              />
-            )}
-          </div>
-        )
       },
-    },
-    {
-      title: '任务统计',
-      key: 'tasks',
-      render: (_, record) => (
-        <Space direction="vertical" size={0}>
-          <Text style={{ fontSize: 12 }}>
-            已完成: {record.completedTaskCount ?? 0} · 提交: {record.submittedTasks ?? record.taskCount ?? 0}
-          </Text>
-          <Space size={8}>
-            <Text type={(record.rejectedTasks ?? 0) > 0 ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
-              拒绝: {record.rejectedTasks ?? 0}
-            </Text>
-            <Text type={(record.failedTasks ?? 0) > 0 ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
-              失败: {record.failedTasks ?? 0}
-            </Text>
-          </Space>
-        </Space>
-      ),
-    },
-    {
-      title: '最近上报',
-      dataIndex: 'reportTime',
-      key: 'reportTime',
-      render: (val: string) => <Text type="secondary">{formatTime(val)}</Text>,
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      render: (_, record) => (
-        <Space>
-          <Button
-            size="small"
-            icon={<LineChartOutlined />}
-            onClick={() => void openMetricsDrawer(record)}
-          >
-            指标
-          </Button>
-          {(record.resizable || record.virtual) && (
+      {
+        title: '最近上报',
+        dataIndex: 'reportTime',
+        key: 'reportTime',
+        fieldType: 'datetime',
+        width: 170,
+        render: (val: string) => <WorkspaceEllipsisText value={formatTime(val)} mono />,
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        isAction: true,
+        width: 155,
+        render: (_, record) => (
+          <>
             <Button
               size="small"
-              type="primary"
-              ghost
-              icon={<SettingOutlined />}
-              onClick={() => openResizeModal(record)}
+              icon={<LineChartOutlined />}
+              onClick={() => void openMetricsDrawer(record)}
             >
-              调参
+              指标
             </Button>
-          )}
-        </Space>
-      ),
-    },
-  ]
+            {(record.resizable || record.virtual) && (
+              <Button
+                size="small"
+                type="primary"
+                ghost
+                icon={<SettingOutlined />}
+                onClick={() => openResizeModal(record)}
+              >
+                调参
+              </Button>
+            )}
+          </>
+        ),
+      },
+    ],
+    [openMetricsDrawer, openResizeModal],
+  )
 
-  const auditColumns: ColumnsType<DtpAuditRecord> = [
-    {
-      title: '时间',
-      dataIndex: 'occurredAt',
-      key: 'occurredAt',
-      width: 180,
-      render: (val: string) => formatTime(val),
-    },
-    { title: '应用', dataIndex: 'appName', key: 'appName', width: 150 },
-    { title: '实例', dataIndex: 'instanceId', key: 'instanceId', width: 180, ellipsis: true },
-    { title: '执行器', dataIndex: 'executorName', key: 'executorName', width: 160 },
-    {
-      title: '操作类型',
-      dataIndex: 'operationType',
-      key: 'operationType',
-      width: 140,
-      render: (v: string) => <Tag color="geekblue">{v}</Tag>,
-    },
-    { title: '操作人', dataIndex: 'operator', key: 'operator', width: 130 },
-    {
-      title: '结果',
-      dataIndex: 'success',
-      key: 'success',
-      width: 100,
-      render: (ok: boolean) =>
-        ok ? (
-          <Tag icon={<CheckCircleOutlined />} color="success">
-            成功
-          </Tag>
-        ) : (
-          <Tag icon={<CloseCircleOutlined />} color="error">
-            失败
+  const auditColumns = useMemo<WorkspaceTableColumn<DtpAuditRecord>[]>(
+    () => [
+      {
+        title: '时间',
+        dataIndex: 'occurredAt',
+        key: 'occurredAt',
+        fieldType: 'datetime',
+        width: 175,
+        render: (val: string) => <WorkspaceEllipsisText value={formatTime(val)} mono />,
+      },
+      {
+        title: '应用',
+        dataIndex: 'appName',
+        key: 'appName',
+        fieldType: 'text',
+        width: 150,
+      },
+      {
+        title: '实例',
+        dataIndex: 'instanceId',
+        key: 'instanceId',
+        fieldType: 'text',
+        mono: true,
+        width: 185,
+      },
+      {
+        title: '执行器',
+        dataIndex: 'executorName',
+        key: 'executorName',
+        fieldType: 'text',
+        strong: true,
+        width: 160,
+      },
+      {
+        title: '操作类型',
+        dataIndex: 'operationType',
+        key: 'operationType',
+        fieldType: 'enum',
+        width: 150,
+        render: (v: string) => (
+          <Tag color="geekblue" style={{ margin: 0 }}>
+            {v}
           </Tag>
         ),
-    },
-    {
-      title: '链路 / 备注',
-      key: 'trace',
-      render: (_, r) => (
-        <Space direction="vertical" size={0}>
-          {r.traceUrl ? (
-            <a href={r.traceUrl} target="_blank" rel="noreferrer">
-              查看 Trace ({r.traceId?.slice(0, 8) || 'Grafana'})
-            </a>
+      },
+      {
+        title: '操作人',
+        dataIndex: 'operator',
+        key: 'operator',
+        fieldType: 'text',
+        width: 125,
+      },
+      {
+        title: '结果',
+        dataIndex: 'success',
+        key: 'success',
+        fieldType: 'enum',
+        filterOptions: AUDIT_SUCCESS_OPTIONS,
+        filterValue: (r) => String(r.success),
+        width: 100,
+        render: (ok: boolean) =>
+          ok ? (
+            <Tag icon={<CheckCircleOutlined />} color="success" style={{ margin: 0 }}>
+              成功
+            </Tag>
           ) : (
-            <Text type="secondary">{r.traceId || '-'}</Text>
-          )}
-          {r.errorMessage && <Text type="danger">{r.errorMessage}</Text>}
-        </Space>
-      ),
-    },
-  ]
+            <Tag icon={<CloseCircleOutlined />} color="error" style={{ margin: 0 }}>
+              失败
+            </Tag>
+          ),
+      },
+      {
+        title: '链路 / 备注',
+        key: 'trace',
+        fieldType: 'text',
+        width: 220,
+        filterValue: (r) => r.traceId ?? r.errorMessage ?? '',
+        sortValue: (r) => r.traceId ?? r.errorMessage ?? '',
+        render: (_, r) => (
+          <Space size={6}>
+            {r.traceUrl ? (
+              <a href={r.traceUrl} target="_blank" rel="noreferrer">
+                Trace ({r.traceId?.slice(0, 8) || 'Grafana'})
+              </a>
+            ) : (
+              <WorkspaceEllipsisText value={r.traceId || undefined} mono maxWidth={140} />
+            )}
+            {r.errorMessage && (
+              <WorkspaceEllipsisText
+                value={r.errorMessage}
+                style={{ color: '#dc2626' }}
+                maxWidth={140}
+              />
+            )}
+          </Space>
+        ),
+      },
+    ],
+    [],
+  )
 
   return (
-    <div style={{ padding: 24, maxWidth: 1440, margin: '0 auto' }}>
+    <div
+      style={{
+        flex: '1 1 0%',
+        height: '100%',
+        minHeight: 0,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
       {contextHolder}
-      <Row justify="space-between" align="middle" style={{ marginBottom: 16 }}>
-        <Col>
-          <Space align="center" size={12}>
-            <ThunderboltOutlined style={{ fontSize: 24, color: '#1677ff' }} />
-            <div>
-              <Title level={4} style={{ margin: 0 }}>
-                天璇 · 动态线程池与运行治理
-              </Title>
-              <Text type="secondary">
-                实时监控各微服务 DTP 执行器状态、Prometheus 趋势指标与动态调参审计
-              </Text>
-            </div>
-          </Space>
-        </Col>
-        <Col>
-          <Space size={16}>
-            <Badge
-              status={
-                serviceStatus === 'online'
-                  ? 'success'
-                  : serviceStatus === 'error'
-                    ? 'error'
-                    : 'processing'
-              }
-              text={
-                serviceStatus === 'online'
-                  ? `天璇服务在线${lastRefreshedAt ? ` · ${lastRefreshedAt}` : ''}`
-                  : serviceStatus === 'error'
-                    ? '天璇服务异常'
-                    : '检查服务状态中...'
-              }
-            />
-            <Space size={6}>
-              <Text type="secondary">自动刷新(10s)</Text>
-              <Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
-            </Space>
-            <Button
-              icon={<ReloadOutlined />}
-              onClick={() => {
-                void loadApps()
-                if (selectedApp && selectedInstance) {
-                  void loadExecutors(selectedApp, selectedInstance)
-                }
-              }}
-            >
-              立即刷新
-            </Button>
-          </Space>
-        </Col>
-      </Row>
-
       {serviceError && (
         <Alert
           type="error"
           showIcon
-          style={{ marginBottom: 16 }}
-          message="无法连接天璇后端服务（tianxuan-service）"
+          style={{ flex: '0 0 auto', marginBottom: 8 }}
+          title="无法连接天璇后端服务（tianxuan-service）"
           description={serviceError}
         />
       )}
 
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col xs={12} sm={6}>
-          <Card size="small">
-            <Statistic title="已接入 DTP 应用" value={apps.length} />
-          </Card>
-        </Col>
-        <Col xs={12} sm={6}>
-          <Card size="small">
-            <Statistic title="当前应用在线实例" value={instances.length} />
-          </Card>
-        </Col>
-        <Col xs={12} sm={6}>
-          <Card size="small">
-            <Statistic title="当前实例执行器数" value={executors.length} />
-          </Card>
-        </Col>
-        <Col xs={12} sm={6}>
-          <Card size="small">
-            <Statistic
-              title="活跃线程 / 累计拒绝"
-              value={summary.activeThreads}
-              suffix={
-                <Text type={summary.rejectedTasks > 0 ? 'danger' : 'secondary'} style={{ fontSize: 14 }}>
-                  / {summary.rejectedTasks} 拒绝
-                </Text>
-              }
-            />
-          </Card>
-        </Col>
-      </Row>
-
-      <Card>
+      <div style={{ flex: '0 0 auto' }}>
         <Tabs
-          defaultActiveKey="executors"
+          activeKey={activeTab}
+          size="small"
+          tabBarStyle={{ marginBottom: 8 }}
           onChange={(key) => {
-            if (key === 'audit') void loadAuditEvents(1)
-            if (key === 'redis' && selectedApp) void loadRedisEvents(selectedApp, redisDate)
+            const next = key as 'executors' | 'audit' | 'redis'
+            setActiveTab(next)
+            if (next === 'audit') void loadAuditEvents(1, auditPageSize)
+            if (next === 'redis' && selectedApp) void loadRedisEvents(selectedApp, redisDate)
           }}
+          tabBarExtraContent={
+            <Space size={12}>
+              <Badge
+                status={
+                  serviceStatus === 'online'
+                    ? 'success'
+                    : serviceStatus === 'error'
+                      ? 'error'
+                      : 'processing'
+                }
+                text={
+                  serviceStatus === 'online'
+                    ? `在线${lastRefreshedAt ? ` · ${lastRefreshedAt}` : ''}`
+                    : serviceStatus === 'error'
+                      ? '服务异常'
+                      : '检查中...'
+                }
+              />
+              <Space size={4}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  自动刷新(10s)
+                </Text>
+                <Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
+              </Space>
+            </Space>
+          }
           items={[
-            {
-              key: 'executors',
-              label: '实时线程池监控',
-              children: (
-                <>
-                  <Space wrap style={{ marginBottom: 16 }}>
-                    <Space>
-                      <Text>应用：</Text>
-                      <Select
-                        style={{ minWidth: 220 }}
-                        placeholder="选择已上报 DTP 应用"
-                        value={selectedApp || undefined}
-                        options={apps.map((a) => ({ label: a, value: a }))}
-                        onChange={(v) => setSelectedApp(v)}
-                      />
-                    </Space>
-                    <Space>
-                      <Text>实例：</Text>
-                      <Select
-                        style={{ minWidth: 280 }}
-                        placeholder="选择运行实例"
-                        value={selectedInstance || undefined}
-                        options={instances.map((i) => ({ label: i, value: i }))}
-                        onChange={(v) => setSelectedInstance(v)}
-                      />
-                    </Space>
-                  </Space>
-                  <Table
-                    rowKey={(r) => `${r.appName}:${r.instanceId}:${r.executorName}`}
-                    loading={loadingExecutors}
-                    columns={executorColumns}
-                    dataSource={executors}
-                    pagination={false}
-                    locale={{
-                      emptyText: apps.length
-                        ? '当前实例暂无已上报的动态线程池快照'
-                        : '天璇服务运行正常，当前暂无业务应用上报 DTP 线程池（服务启动并开启 DTP 后将自动出现）',
-                    }}
-                  />
-                </>
-              ),
-            },
-            {
-              key: 'audit',
-              label: 'PostgreSQL 治理审计',
-              children: (
-                <>
-                  <Space wrap style={{ marginBottom: 16 }}>
-                    <Select
-                      allowClear
-                      style={{ minWidth: 200 }}
-                      placeholder="按应用筛选"
-                      value={auditFilterApp || undefined}
-                      options={apps.map((a) => ({ label: a, value: a }))}
-                      onChange={(v) => setAuditFilterApp(v ?? '')}
-                    />
-                    <Input
-                      allowClear
-                      style={{ width: 200 }}
-                      placeholder="按执行器名筛选"
-                      value={auditFilterExecutor}
-                      onChange={(e) => setAuditFilterExecutor(e.target.value)}
-                    />
-                    <Button type="primary" onClick={() => void loadAuditEvents(1)}>
-                      查询
-                    </Button>
-                  </Space>
-                  <Table
-                    rowKey={(r, idx) => String(r.id ?? r.eventId ?? idx)}
-                    loading={auditLoading}
-                    columns={auditColumns}
-                    dataSource={auditRecords}
-                    pagination={{
-                      current: auditPage,
-                      total: auditTotal,
-                      pageSize: 20,
-                      onChange: (p) => void loadAuditEvents(p),
-                    }}
-                  />
-                </>
-              ),
-            },
-            {
-              key: 'redis',
-              label: 'Redis 实时执行回执',
-              children: (
-                <>
-                  <Space wrap style={{ marginBottom: 16 }}>
-                    <Select
-                      style={{ minWidth: 200 }}
-                      placeholder="选择应用"
-                      value={selectedApp || undefined}
-                      options={apps.map((a) => ({ label: a, value: a }))}
-                      onChange={(v) => setSelectedApp(v)}
-                    />
-                    <DatePicker
-                      onChange={(_, str) => {
-                        if (typeof str === 'string' && str) {
-                          setRedisDate(str.replaceAll('-', ''))
-                        }
-                      }}
-                    />
-                    <Input
-                      style={{ width: 130 }}
-                      value={redisDate}
-                      onChange={(e) => setRedisDate(e.target.value)}
-                      placeholder="yyyyMMdd"
-                    />
-                    <Button
-                      type="primary"
-                      disabled={!selectedApp}
-                      onClick={() => void loadRedisEvents(selectedApp, redisDate)}
-                    >
-                      查询回执
-                    </Button>
-                  </Space>
-                  <Table
-                    rowKey={(r, idx) => String(r.eventId ?? idx)}
-                    loading={redisLoading}
-                    columns={auditColumns}
-                    dataSource={redisEvents}
-                    pagination={false}
-                  />
-                </>
-              ),
-            },
+            { key: 'executors', label: '实时线程池监控' },
+            { key: 'audit', label: 'PostgreSQL 治理审计' },
+            { key: 'redis', label: 'Redis 实时执行回执' },
           ]}
         />
-      </Card>
+      </div>
+
+      {activeTab === 'executors' && (
+        <WorkspaceList
+          ariaLabel="动态线程池实时监控"
+          preserveTableOnEmpty
+          search={{
+            items: [
+              <Select
+                key="app"
+                style={{ width: '100%' }}
+                placeholder="选择已上报 DTP 应用"
+                value={selectedApp || undefined}
+                options={apps.map((a) => ({ label: `应用: ${a}`, value: a }))}
+                onChange={(v) => {
+                  setSelectedApp(v)
+                  setExecPage(1)
+                }}
+              />,
+              <Select
+                key="instance"
+                style={{ width: '100%' }}
+                placeholder="选择运行实例"
+                value={selectedInstance || undefined}
+                options={instances.map((i) => ({ label: `实例: ${i}`, value: i }))}
+                onChange={(v) => {
+                  setSelectedInstance(v)
+                  setExecPage(1)
+                }}
+              />,
+              <Select
+                key="model"
+                allowClear
+                style={{ width: '100%' }}
+                placeholder="调度模型"
+                value={draftExecModel || undefined}
+                options={[...EXECUTOR_MODEL_OPTIONS]}
+                onChange={(v) => {
+                  const next = v ?? ''
+                  setDraftExecModel(next)
+                  setExecModel(next)
+                  setExecPage(1)
+                }}
+              />,
+              <Input
+                key="keyword"
+                allowClear
+                placeholder="搜索执行器名称..."
+                value={draftExecKeyword}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setDraftExecKeyword(v)
+                  if (!v) {
+                    setExecKeyword('')
+                    setExecPage(1)
+                  }
+                }}
+              />,
+            ],
+            loading: loadingExecutors,
+            onSearch: () => {
+              setExecModel(draftExecModel)
+              setExecKeyword(draftExecKeyword.trim())
+              setExecPage(1)
+              if (selectedApp && selectedInstance) {
+                void loadExecutors(selectedApp, selectedInstance)
+              }
+            },
+            onReset: () => {
+              setDraftExecModel('')
+              setExecModel('')
+              setDraftExecKeyword('')
+              setExecKeyword('')
+              setExecPage(1)
+            },
+          }}
+          actions={
+            <Space wrap>
+              <Button
+                icon={<ReloadOutlined />}
+                loading={loadingExecutors}
+                onClick={() => {
+                  void loadApps()
+                  if (selectedApp && selectedInstance) {
+                    void loadExecutors(selectedApp, selectedInstance)
+                  }
+                }}
+              >
+                立即刷新
+              </Button>
+            </Space>
+          }
+          footer={
+            <span>
+              应用 <strong>{apps.length}</strong> · 实例 <strong>{instances.length}</strong> · 执行器{' '}
+              <strong>{filteredExecutors.length}</strong> · 活跃线程{' '}
+              <strong>{summary.activeThreads}</strong> · 拒绝{' '}
+              <strong style={{ color: summary.rejectedTasks > 0 ? '#dc2626' : undefined }}>
+                {summary.rejectedTasks}
+              </strong>
+            </span>
+          }
+          pageState={{
+            loading: false,
+            error: null,
+            empty: false,
+          }}
+          pagination={{
+            mode: 'page',
+            current: execPage,
+            pageSize: execPageSize,
+            total: filteredExecutors.length,
+            showSizeChanger: true,
+            pageSizeOptions: [10, 20, 50],
+            onChange: (nextPage, nextSize) => {
+              if (nextSize !== execPageSize) {
+                setExecPageSize(nextSize)
+                setExecPage(1)
+              } else {
+                setExecPage(nextPage)
+              }
+            },
+          }}
+          table={
+            <WorkspaceTable<DtpExecutorSnapshot>
+              rowKey={(r) => `${r.appName}:${r.instanceId}:${r.executorName}`}
+              loading={loadingExecutors}
+              columns={executorColumns}
+              dataSource={pagedExecutors}
+              locale={{
+                emptyText: apps.length
+                  ? '当前实例暂无已上报的动态线程池快照'
+                  : '天璇服务运行正常，当前暂无业务应用上报 DTP 线程池（服务启动并开启 DTP 后将自动出现）',
+              }}
+            />
+          }
+        />
+      )}
+
+      {activeTab === 'audit' && (
+        <WorkspaceList
+          ariaLabel="PostgreSQL 动态线程池治理审计"
+          preserveTableOnEmpty
+          search={{
+            items: [
+              <Select
+                key="auditApp"
+                allowClear
+                style={{ width: '100%' }}
+                placeholder="按应用筛选"
+                value={auditFilterApp || undefined}
+                options={apps.map((a) => ({ label: a, value: a }))}
+                onChange={(v) => setAuditFilterApp(v ?? '')}
+              />,
+              <Input
+                key="auditExecutor"
+                allowClear
+                placeholder="按执行器名筛选"
+                value={auditFilterExecutor}
+                onChange={(e) => setAuditFilterExecutor(e.target.value)}
+              />,
+            ],
+            loading: auditLoading,
+            onSearch: () => void loadAuditEvents(1, auditPageSize),
+            onReset: () => {
+              setAuditFilterApp('')
+              setAuditFilterExecutor('')
+              void loadAuditEvents(1, auditPageSize, { appName: '', executorName: '' })
+            },
+          }}
+          actions={
+            <Space wrap>
+              <Button
+                icon={<ReloadOutlined />}
+                loading={auditLoading}
+                onClick={() => void loadAuditEvents(auditPage, auditPageSize)}
+              >
+                刷新
+              </Button>
+            </Space>
+          }
+          pageState={{
+            loading: false,
+            error: null,
+            empty: false,
+          }}
+          pagination={{
+            mode: 'page',
+            current: auditPage,
+            pageSize: auditPageSize,
+            total: auditTotal,
+            showSizeChanger: true,
+            pageSizeOptions: [10, 20, 50],
+            onChange: (nextPage, nextSize) => {
+              if (nextSize !== auditPageSize) {
+                setAuditPageSize(nextSize)
+                void loadAuditEvents(1, nextSize)
+              } else {
+                void loadAuditEvents(nextPage, nextSize)
+              }
+            },
+          }}
+          table={
+            <WorkspaceTable<DtpAuditRecord>
+              rowKey={(r) =>
+                String(
+                  r.id ??
+                    r.eventId ??
+                    `${r.occurredAt ?? ''}:${r.appName}:${r.instanceId ?? ''}:${r.executorName}`,
+                )
+              }
+              loading={auditLoading}
+              locale={{ emptyText: '暂无治理审计记录' }}
+              columns={auditColumns}
+              dataSource={auditRecords}
+            />
+          }
+        />
+      )}
+
+      {activeTab === 'redis' && (
+        <WorkspaceList
+          ariaLabel="Redis 实时执行回执"
+          preserveTableOnEmpty
+          search={{
+            items: [
+              <Select
+                key="redisApp"
+                style={{ width: '100%' }}
+                placeholder="选择应用"
+                value={selectedApp || undefined}
+                options={apps.map((a) => ({ label: a, value: a }))}
+                onChange={(v) => setSelectedApp(v)}
+              />,
+              <DatePicker
+                key="redisDatePicker"
+                style={{ width: '100%' }}
+                onChange={(_, str) => {
+                  if (typeof str === 'string' && str) {
+                    setRedisDate(str.replaceAll('-', ''))
+                  }
+                }}
+              />,
+              <Input
+                key="redisDateInput"
+                value={redisDate}
+                onChange={(e) => setRedisDate(e.target.value)}
+                placeholder="yyyyMMdd"
+              />,
+            ],
+            searchLabel: '查询回执',
+            loading: redisLoading,
+            onSearch: () => {
+              if (selectedApp) void loadRedisEvents(selectedApp, redisDate)
+            },
+            onReset: () => {
+              const today = formatUtcToday()
+              setRedisDate(today)
+              if (selectedApp) void loadRedisEvents(selectedApp, today)
+            },
+          }}
+          actions={
+            <Space wrap>
+              <Button
+                icon={<ReloadOutlined />}
+                disabled={!selectedApp}
+                loading={redisLoading}
+                onClick={() => void loadRedisEvents(selectedApp, redisDate)}
+              >
+                刷新
+              </Button>
+            </Space>
+          }
+          pageState={{
+            loading: false,
+            error: null,
+            empty: false,
+          }}
+          pagination={{
+            mode: 'page',
+            current: redisPage,
+            pageSize: redisPageSize,
+            total: redisEvents.length,
+            showSizeChanger: true,
+            pageSizeOptions: [10, 20, 50],
+            onChange: (nextPage, nextSize) => {
+              if (nextSize !== redisPageSize) {
+                setRedisPageSize(nextSize)
+                setRedisPage(1)
+              } else {
+                setRedisPage(nextPage)
+              }
+            },
+          }}
+          table={
+            <WorkspaceTable<DtpAuditRecord>
+              rowKey={(r) =>
+                String(
+                  r.eventId ??
+                    r.id ??
+                    `${r.occurredAt ?? ''}:${r.appName}:${r.instanceId ?? ''}:${r.executorName}`,
+                )
+              }
+              loading={redisLoading}
+              locale={{ emptyText: '暂无 Redis 实时执行回执' }}
+              columns={auditColumns}
+              dataSource={pagedRedisEvents}
+            />
+          }
+        />
+      )}
 
       <Modal
         title={
@@ -825,7 +1119,7 @@ export function DtpWorkbenchPage() {
             ? `Prometheus 指标趋势 · ${metricsTarget.appName} / ${metricsTarget.executorName}`
             : 'Prometheus 指标趋势'
         }
-        width={680}
+        size={680}
         open={Boolean(metricsTarget)}
         onClose={() => setMetricsTarget(null)}
         extra={
@@ -851,7 +1145,7 @@ export function DtpWorkbenchPage() {
           <Alert
             type="info"
             showIcon
-            message="暂无历史趋势数据"
+            title="暂无历史趋势数据"
             description="Prometheus 采集该执行器指标后将在此展示各时间序列的采样点与极值。"
           />
         ) : (

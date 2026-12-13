@@ -1,21 +1,34 @@
 import { ReloadOutlined, UndoOutlined } from '@ant-design/icons'
-import { WorkspaceList, useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import {
+  WorkspaceEllipsisText,
+  WorkspaceList,
+  WorkspaceTable,
+  type WorkspaceTableColumn,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Button, Input, Select, Space, Table, Tag, Typography, message } from 'antd'
-import type { ColumnsType } from 'antd/es/table'
+import { Button, Input, Select, Space, Tag, Typography, message } from 'antd'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { tianshuConfigApi, type TianshuPublishTask } from '../../api/tianshuConfigApi'
 import { useAuth } from '../../auth/AuthContext'
 import {
   emptyTianshuScope,
-  TianshuScopeFilter,
+  useTianshuScopeFilterItems,
   type TianshuScopeValue,
 } from '../../components/TianshuScopeFilter'
 import { formatLocalTime } from '../../lib/format'
 
+const PUBLISH_STATUS_OPTIONS = [
+  { label: 'SUCCESS', value: 'SUCCESS' },
+  { label: 'PUBLISHING', value: 'PUBLISHING' },
+  { label: 'PENDING', value: 'PENDING' },
+  { label: 'DISPATCHED', value: 'DISPATCHED' },
+  { label: 'PARTIAL_SUCCESS', value: 'PARTIAL_SUCCESS' },
+  { label: 'FAILED', value: 'FAILED' },
+  { label: 'TIMEOUT', value: 'TIMEOUT' },
+] as const
+
 export function PublishTasksPage() {
-  const { embedded } = useEmbeddedWorkbench()
   const { tenantId } = useAuth()
   const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
@@ -31,7 +44,13 @@ export function PublishTasksPage() {
     status: '',
     changeId: initialChangeId,
   })
-  const [page, setPage] = useState({ pageNo: 1, pageSize: 10 })
+  const [page, setPage] = useState({ pageNo: 1, pageSize: 20 })
+
+  const scopeFilterItems = useTianshuScopeFilterItems({
+    value: draftScope,
+    onChange: setDraftScope,
+    includeNamespace: false,
+  })
 
   const tasksQuery = useQuery({
     queryKey: ['tianxuan', 'tianshu-publish-tasks', tenantId, submitted, page],
@@ -69,119 +88,156 @@ export function PublishTasksPage() {
     return 'default'
   }
 
-  const columns: ColumnsType<TianshuPublishTask> = [
-    {
-      title: '发布单号 (changeId)',
-      dataIndex: 'changeId',
-      key: 'changeId',
-      render: (v: string) => (
-        <Typography.Text code copyable={{ text: v }}>
-          {v}
-        </Typography.Text>
-      ),
-    },
-    {
-      title: '目标作用域',
-      key: 'scope',
-      render: (_, r) => (
-        <Typography.Text code>
-          {r.bizCode} / {r.env} / {r.appCode}
-        </Typography.Text>
-      ),
-    },
-    {
-      title: '目标版本',
-      dataIndex: 'targetVersion',
-      key: 'targetVersion',
-      width: 95,
-      render: (v: number) => <Tag color="blue">v{v}</Tag>,
-    },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      key: 'status',
-      width: 130,
-      render: (s: string) => <Tag color={statusColor(s)}>{s}</Tag>,
-    },
-    {
-      title: '回执统计 (成功/目标/失败)',
-      key: 'counts',
-      width: 175,
-      render: (_, r) =>
-        `${r.ackCount ?? 0} / ${r.targetCount ?? 0} (失败 ${(r.failedCount ?? 0) + (r.timeoutCount ?? 0)})`,
-    },
-    {
-      title: '创建时间',
-      dataIndex: 'createdAt',
-      key: 'createdAt',
-      width: 170,
-      render: (v: string) => formatLocalTime(v),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 100,
-      render: (_, r) =>
-        r.status === 'FAILED' || r.status === 'TIMEOUT' || r.status === 'PARTIAL_SUCCESS' ? (
-          <Button
-            size="small"
-            icon={<UndoOutlined />}
-            loading={retryMutation.isPending}
-            onClick={() => retryMutation.mutate(r.changeId)}
-          >
-            重试
-          </Button>
-        ) : (
-          '—'
+  const columns: WorkspaceTableColumn<TianshuPublishTask>[] = [
+      {
+        title: '发布单号 (changeId)',
+        dataIndex: 'changeId',
+        key: 'changeId',
+        fieldType: 'text',
+        width: 240,
+        render: (v: string) => (
+          <Typography.Text code copyable={{ text: v }}>
+            {v}
+          </Typography.Text>
         ),
-    },
+      },
+      {
+        title: '目标作用域',
+        key: 'scope',
+        fieldType: 'text',
+        width: 220,
+        filterValue: (r) => `${r.bizCode} / ${r.env} / ${r.appCode}`,
+        sortValue: (r) => `${r.bizCode}/${r.env}/${r.appCode}`,
+        render: (_, r) => (
+          <WorkspaceEllipsisText value={`${r.bizCode} / ${r.env} / ${r.appCode}`} code />
+        ),
+      },
+      {
+        title: '目标版本',
+        dataIndex: 'targetVersion',
+        key: 'targetVersion',
+        fieldType: 'number',
+        align: 'right',
+        width: 100,
+        render: (v: number) => (
+          <Tag color="blue" style={{ margin: 0 }}>
+            v{v}
+          </Tag>
+        ),
+      },
+      {
+        title: '状态',
+        dataIndex: 'status',
+        key: 'status',
+        fieldType: 'enum',
+        filterOptions: PUBLISH_STATUS_OPTIONS,
+        width: 140,
+        render: (s: string) => (
+          <Tag color={statusColor(s)} style={{ margin: 0 }}>
+            {s}
+          </Tag>
+        ),
+      },
+      {
+        title: '回执统计 (成功/目标/失败)',
+        key: 'counts',
+        fieldType: 'number',
+        align: 'right',
+        width: 195,
+        sortValue: (r) => r.ackCount ?? 0,
+        filterValue: (r) => r.ackCount ?? 0,
+        render: (_, r) => (
+          <WorkspaceEllipsisText
+            value={`${r.ackCount ?? 0} / ${r.targetCount ?? 0} (失败 ${(r.failedCount ?? 0) + (r.timeoutCount ?? 0)})`}
+            mono
+          />
+        ),
+      },
+      {
+        title: '创建时间',
+        dataIndex: 'createdAt',
+        key: 'createdAt',
+        fieldType: 'datetime',
+        width: 175,
+        render: (v: string) => <WorkspaceEllipsisText value={formatLocalTime(v)} mono />,
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        isAction: true,
+        width: 100,
+        render: (_, r) =>
+          r.status === 'FAILED' || r.status === 'TIMEOUT' || r.status === 'PARTIAL_SUCCESS' ? (
+            <Button
+              size="small"
+              icon={<UndoOutlined />}
+              loading={retryMutation.isPending}
+              onClick={() => retryMutation.mutate(r.changeId)}
+            >
+              重试
+            </Button>
+          ) : (
+            <Typography.Text type="secondary">—</Typography.Text>
+          ),
+      },
   ]
 
   return (
-    <div style={{ padding: embedded ? 0 : 16 }}>
+    <div
+      style={{
+        flex: '1 1 0%',
+        height: '100%',
+        minHeight: 0,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
       {contextHolder}
       <WorkspaceList
         ariaLabel="配置发布任务"
-        filters={
-          <Space wrap>
-            <TianshuScopeFilter
-              value={draftScope}
-              onChange={setDraftScope}
-              includeNamespace={false}
-            />
+        preserveTableOnEmpty
+        search={{
+          items: [
+            ...scopeFilterItems,
             <Select
+              key="status"
               allowClear
-              style={{ width: 140 }}
+              style={{ width: '100%' }}
               placeholder="发布状态"
               value={draftStatus || undefined}
               onChange={(v) => setDraftStatus(v ?? '')}
-              options={[
-                { label: 'SUCCESS', value: 'SUCCESS' },
-                { label: 'PUBLISHING', value: 'PUBLISHING' },
-                { label: 'FAILED', value: 'FAILED' },
-                { label: 'TIMEOUT', value: 'TIMEOUT' },
-              ]}
-            />
+              options={[...PUBLISH_STATUS_OPTIONS]}
+            />,
             <Input
+              key="changeId"
               allowClear
-              style={{ width: 190 }}
               placeholder="按 changeId 查询"
               value={draftChangeId}
               onChange={(e) => setDraftChangeId(e.target.value)}
-            />
-            <Button
-              type="primary"
-              onClick={() => {
-                setSubmitted({
-                  ...draftScope,
-                  status: draftStatus,
-                  changeId: draftChangeId.trim(),
-                })
-                setPage((p) => ({ ...p, pageNo: 1 }))
-              }}
-            >
-              查询
-            </Button>
+            />,
+          ],
+          hiddenActiveCount: draftChangeId.trim() ? 1 : 0,
+          loading: tasksQuery.isFetching,
+          onSearch: () => {
+            setSubmitted({
+              ...draftScope,
+              status: draftStatus,
+              changeId: draftChangeId.trim(),
+            })
+            setPage((p) => ({ ...p, pageNo: 1 }))
+          },
+          onReset: () => {
+            setDraftScope({ ...emptyTianshuScope })
+            setDraftStatus('')
+            setDraftChangeId('')
+            setSubmitted({ ...emptyTianshuScope, status: '', changeId: '' })
+            setPage((p) => ({ pageNo: 1, pageSize: p.pageSize }))
+          },
+        }}
+        actions={
+          <Space wrap>
             <Button
               icon={<ReloadOutlined />}
               loading={tasksQuery.isFetching}
@@ -191,29 +247,12 @@ export function PublishTasksPage() {
             </Button>
           </Space>
         }
-        pageState={{ loading: false, error: undefined, empty: false }}
-        table={
-          <>
-            {tasksQuery.error && (
-              <Alert
-                type="error"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title="加载配置发布任务失败"
-                description={tasksQuery.error.message}
-              />
-            )}
-            <Table
-              size="small"
-              rowKey="changeId"
-              loading={tasksQuery.isLoading}
-              columns={columns}
-              dataSource={tasksQuery.data?.records ?? []}
-              scroll={{ x: 'max-content' }}
-              pagination={false}
-            />
-          </>
-        }
+        pageState={{
+          loading: tasksQuery.isLoading,
+          error: tasksQuery.error ?? null,
+          empty: false,
+          onRetry: () => void tasksQuery.refetch(),
+        }}
         pagination={{
           mode: 'page',
           current: tasksQuery.data?.page.pageNo ?? page.pageNo,
@@ -221,8 +260,21 @@ export function PublishTasksPage() {
           total: tasksQuery.data?.page.total ?? 0,
           showSizeChanger: true,
           pageSizeOptions: [10, 20, 50],
-          onChange: (pageNo, pageSize) => setPage({ pageNo, pageSize }),
+          onChange: (pageNo, pageSize) =>
+            setPage((prev) => ({
+              pageNo: pageSize !== prev.pageSize ? 1 : pageNo,
+              pageSize,
+            })),
         }}
+        table={
+          <WorkspaceTable<TianshuPublishTask>
+            rowKey="changeId"
+            loading={tasksQuery.isLoading}
+            locale={{ emptyText: '暂无配置发布任务' }}
+            columns={columns}
+            dataSource={tasksQuery.data?.records ?? []}
+          />
+        }
       />
     </div>
   )

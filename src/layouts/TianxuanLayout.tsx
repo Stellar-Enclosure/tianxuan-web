@@ -198,6 +198,14 @@ export function TianxuanLayout() {
       ],
     },
     footer: { version: '0.0.1' },
+    contentStyle: {
+      height: '100%',
+      minHeight: 0,
+      display: 'flex',
+      flexDirection: 'column',
+      overflow: 'hidden',
+      padding: 12,
+    },
   }
 
   const layoutConfig: EnterpriseLayoutConfig = workbenchMode

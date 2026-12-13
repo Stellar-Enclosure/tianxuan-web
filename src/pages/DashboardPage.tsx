@@ -457,7 +457,7 @@ export function DashboardPage() {
   ]
 
   return (
-    <div style={{ padding: embedded ? 12 : 20 }}>
+    <div style={{ flex: '1 1 0%', height: '100%', minHeight: 0, overflowY: 'auto', padding: embedded ? 0 : 8 }}>
       <Row justify="space-between" align="middle" style={{ marginBottom: 16 }} gutter={[12, 12]}>
         <Col>
           <Space align="center" size={10}>

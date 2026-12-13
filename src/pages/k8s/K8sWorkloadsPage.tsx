@@ -5,29 +5,28 @@ import {
   ReloadOutlined,
   SyncOutlined,
 } from '@ant-design/icons'
-import { WorkspaceList, useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import {
+  WorkspaceEllipsisText,
+  WorkspaceList,
+  WorkspaceTable,
+  type WorkspaceTableColumn,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Alert,
   Button,
-  Card,
-  Col,
   Descriptions,
   Drawer,
   Input,
   Modal,
-  Row,
   Select,
   Space,
-  Statistic,
   Table,
   Tabs,
   Tag,
   Typography,
   message,
 } from 'antd'
-import type { ColumnsType } from 'antd/es/table'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   k8sApi,
@@ -43,16 +42,35 @@ import {
   shortImageName,
 } from '../../lib/format'
 
+const WORKLOAD_KIND_OPTIONS = [
+  { label: 'Deployment', value: 'Deployment' },
+  { label: 'StatefulSet', value: 'StatefulSet' },
+  { label: 'CronJob', value: 'CronJob' },
+  { label: 'Job', value: 'Job' },
+] as const
+
+const WORKLOAD_HEALTH_OPTIONS = [
+  { label: '健康就绪', value: 'true' },
+  { label: '异常', value: 'false' },
+] as const
+
 export function K8sWorkloadsPage() {
-  const { embedded } = useEmbeddedWorkbench()
   const [searchParams] = useSearchParams()
+  const initialNamespace = searchParams.get('namespace') || 'ziwei-test'
   const queryClient = useQueryClient()
   const [messageApi, contextHolder] = message.useMessage()
   const [modal, modalContextHolder] = Modal.useModal()
 
-  const [namespace, setNamespace] = useState<string>(() => searchParams.get('namespace') || 'ziwei-test')
+  const [draftNamespace, setDraftNamespace] = useState<string>(initialNamespace)
+  const [draftKind, setDraftKind] = useState<string>('')
+  const [draftKeyword, setDraftKeyword] = useState<string>('')
+
+  const [namespace, setNamespace] = useState<string>(initialNamespace)
   const [kind, setKind] = useState<string>('')
   const [keyword, setKeyword] = useState<string>('')
+
+  const [pageNo, setPageNo] = useState<number>(1)
+  const [pageSize, setPageSize] = useState<number>(20)
   const [selectedWorkload, setSelectedWorkload] = useState<K8sWorkloadSnapshot | null>(null)
   const [logPod, setLogPod] = useState<K8sPodSnapshot | null>(null)
 
@@ -148,185 +166,278 @@ export function K8sWorkloadsPage() {
     })
   }
 
-  const rows = workloadsQuery.data ?? []
-  const healthyCount = rows.filter((r) => r.healthy).length
-  const unhealthyCount = rows.length - healthyCount
+  const managedNamespaces = useMemo(
+    () => nsQuery.data ?? ['ziwei-test', 'data-test'],
+    [nsQuery.data],
+  )
+  const namespaceFilterOptions = useMemo(
+    () => managedNamespaces.map((ns) => ({ label: ns, value: ns })),
+    [managedNamespaces],
+  )
 
-  const columns: ColumnsType<K8sWorkloadSnapshot> = [
-    {
-      title: '工作负载名称',
-      key: 'name',
-      render: (_, r) => (
-        <Space direction="vertical" size={1}>
-          <Space size={6}>
-            <Tag color={r.kind === 'Deployment' ? 'blue' : r.kind === 'StatefulSet' ? 'purple' : r.kind === 'CronJob' ? 'cyan' : 'default'}>
-              {r.kind}
-            </Tag>
-            <Typography.Text strong>{r.name}</Typography.Text>
-          </Space>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {r.namespace} · 应用: {r.appName}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    {
-      title: '状态 / 副本',
-      key: 'status',
-      width: 170,
-      render: (_, r) =>
-        r.kind === 'CronJob' ? (
-          <Space direction="vertical" size={0}>
-            <Tag color={r.suspended ? 'default' : 'success'}>
+  const rows = useMemo(() => workloadsQuery.data ?? [], [workloadsQuery.data])
+  const healthyCount = useMemo(() => rows.filter((r) => r.healthy).length, [rows])
+  const unhealthyCount = rows.length - healthyCount
+  const pagedRows = useMemo(() => {
+    const start = (pageNo - 1) * pageSize
+    return rows.slice(start, start + pageSize)
+  }, [rows, pageNo, pageSize])
+
+  const columns: WorkspaceTableColumn<K8sWorkloadSnapshot>[] = [
+      {
+        title: '工作负载名称',
+        dataIndex: 'name',
+        key: 'name',
+        fieldType: 'text',
+        strong: true,
+        width: 220,
+      },
+      {
+        title: '类型',
+        dataIndex: 'kind',
+        key: 'kind',
+        fieldType: 'enum',
+        filterOptions: WORKLOAD_KIND_OPTIONS,
+        width: 115,
+        render: (k: string) => (
+          <Tag
+            color={
+              k === 'Deployment'
+                ? 'blue'
+                : k === 'StatefulSet'
+                  ? 'purple'
+                  : k === 'CronJob'
+                    ? 'cyan'
+                    : 'default'
+            }
+            style={{ margin: 0 }}
+          >
+            {k}
+          </Tag>
+        ),
+      },
+      {
+        title: '命名空间',
+        dataIndex: 'namespace',
+        key: 'namespace',
+        fieldType: 'enum',
+        filterOptions: namespaceFilterOptions,
+        width: 120,
+        render: (ns: string) => (
+          <Tag color="geekblue" style={{ margin: 0 }}>
+            {ns}
+          </Tag>
+        ),
+      },
+      {
+        title: '状态 / 副本',
+        dataIndex: 'healthy',
+        key: 'healthy',
+        fieldType: 'enum',
+        filterOptions: WORKLOAD_HEALTH_OPTIONS,
+        filterValue: (r) => String(r.healthy),
+        width: 180,
+        render: (_, r) =>
+          r.kind === 'CronJob' ? (
+            <Tag color={r.suspended ? 'default' : 'success'} style={{ margin: 0 }}>
               {r.suspended ? '已暂停' : `定时: ${r.schedule}`}
             </Tag>
-            {r.lastScheduleTime && (
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                上次: {formatLocalTime(r.lastScheduleTime)}
-              </Typography.Text>
-            )}
-          </Space>
-        ) : (
-          <Space direction="vertical" size={0}>
+          ) : (
             <Space size={4}>
-              <Tag color={r.healthy ? 'success' : 'error'}>
+              <Tag color={r.healthy ? 'success' : 'error'} style={{ margin: 0 }}>
                 {r.readyReplicas} / {r.replicas} Ready
               </Tag>
-              {!r.healthy && <Tag color="volcano">{r.statusReason}</Tag>}
+              {!r.healthy && (
+                <Tag color="volcano" style={{ margin: 0 }}>
+                  {r.statusReason}
+                </Tag>
+              )}
             </Space>
-            {(r.kind === 'Deployment' || r.kind === 'StatefulSet') && (
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                Updated {r.updatedReplicas} · Available {r.availableReplicas}
+          ),
+      },
+      {
+        title: 'Harbor 镜像与摘要',
+        dataIndex: 'primaryImage',
+        key: 'primaryImage',
+        fieldType: 'text',
+        width: 260,
+        render: (_, r) => (
+          <Space size={6}>
+            <WorkspaceEllipsisText
+              value={shortImageName(r.primaryImage)}
+              tooltip={r.primaryImage}
+              code
+              maxWidth={170}
+            />
+            {r.imageDigest && (
+              <Typography.Text
+                type="secondary"
+                copyable={{ text: r.imageDigest }}
+                style={{ fontSize: 11 }}
+              >
+                {shortDigest(r.imageDigest)}
               </Typography.Text>
             )}
           </Space>
         ),
-    },
-    {
-      title: 'Harbor 镜像与不可变摘要',
-      key: 'image',
-      render: (_, r) => (
-        <Space direction="vertical" size={1}>
-          <Typography.Text code style={{ fontSize: 12 }} title={r.primaryImage}>
-            {shortImageName(r.primaryImage)}
-          </Typography.Text>
-          {r.imageDigest && (
-            <Typography.Text
-              type="secondary"
-              copyable={{ text: r.imageDigest }}
-              style={{ fontSize: 11 }}
-            >
-              {shortDigest(r.imageDigest)}
-            </Typography.Text>
-          )}
-        </Space>
-      ),
-    },
-    {
-      title: '资源配额 (Req / Lim)',
-      key: 'resources',
-      width: 190,
-      render: (_, r) => (
-        <Space direction="vertical" size={0} style={{ fontSize: 12 }}>
-          <Typography.Text style={{ fontSize: 12 }}>
-            CPU: {formatCpuMillis(r.cpuRequestMillis)} / {formatCpuMillis(r.cpuLimitMillis)}
-          </Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            Mem: {formatBytes(r.memoryRequestBytes)} / {formatBytes(r.memoryLimitBytes)}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    {
-      title: '创建时间',
-      dataIndex: 'createdAt',
-      key: 'createdAt',
-      width: 165,
-      render: (v: string) => formatLocalTime(v),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      fixed: 'right',
-      width: 200,
-      render: (_, r) => (
-        <Space size={4}>
-          <Button
-            size="small"
-            icon={<EyeOutlined />}
-            onClick={() => setSelectedWorkload(r)}
-          >
-            详情
-          </Button>
-          {(r.kind === 'Deployment' || r.kind === 'StatefulSet') && (
+      },
+      {
+        title: 'CPU (Req / Lim)',
+        dataIndex: 'cpuRequestMillis',
+        key: 'cpuRequestMillis',
+        fieldType: 'number',
+        align: 'right',
+        width: 150,
+        mono: true,
+        render: (_, r) =>
+          `${formatCpuMillis(r.cpuRequestMillis)} / ${formatCpuMillis(r.cpuLimitMillis)}`,
+      },
+      {
+        title: '内存 (Req / Lim)',
+        dataIndex: 'memoryRequestBytes',
+        key: 'memoryRequestBytes',
+        fieldType: 'number',
+        align: 'right',
+        width: 165,
+        mono: true,
+        render: (_, r) =>
+          `${formatBytes(r.memoryRequestBytes)} / ${formatBytes(r.memoryLimitBytes)}`,
+      },
+      {
+        title: '创建时间',
+        dataIndex: 'createdAt',
+        key: 'createdAt',
+        fieldType: 'datetime',
+        width: 170,
+        render: (v: string) => <WorkspaceEllipsisText value={formatLocalTime(v)} mono />,
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        isAction: true,
+        width: 195,
+        render: (_, r) => (
+          <>
             <Button
               size="small"
-              type="primary"
-              ghost
-              icon={<SyncOutlined />}
-              loading={restartMutation.isPending}
-              onClick={() => confirmRestart(r)}
+              icon={<EyeOutlined />}
+              onClick={() => setSelectedWorkload(r)}
             >
-              滚动重启
+              详情
             </Button>
-          )}
-          {r.kind === 'CronJob' && (
-            <Button
-              size="small"
-              type="primary"
-              ghost
-              icon={<PlayCircleOutlined />}
-              loading={triggerCronMutation.isPending}
-              onClick={() => confirmTriggerCron(r)}
-            >
-              手动触发
-            </Button>
-          )}
-        </Space>
-      ),
-    },
+            {(r.kind === 'Deployment' || r.kind === 'StatefulSet') && (
+              <Button
+                size="small"
+                type="primary"
+                ghost
+                icon={<SyncOutlined />}
+                loading={restartMutation.isPending}
+                onClick={() => confirmRestart(r)}
+              >
+                滚动重启
+              </Button>
+            )}
+            {r.kind === 'CronJob' && (
+              <Button
+                size="small"
+                type="primary"
+                ghost
+                icon={<PlayCircleOutlined />}
+                loading={triggerCronMutation.isPending}
+                onClick={() => confirmTriggerCron(r)}
+              >
+                手动触发
+              </Button>
+            )}
+          </>
+        ),
+      },
   ]
 
   return (
-    <div style={{ padding: embedded ? 0 : 16 }}>
+    <div
+      style={{
+        flex: '1 1 0%',
+        height: '100%',
+        minHeight: 0,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
       {contextHolder}
       {modalContextHolder}
       <WorkspaceList
         ariaLabel="Kubernetes 工作负载"
-        filters={
-          <Space wrap>
+        preserveTableOnEmpty
+        search={{
+          items: [
             <Select
-              style={{ width: 170 }}
-              value={namespace}
-              onChange={setNamespace}
+              key="namespace"
+              style={{ width: '100%' }}
+              value={draftNamespace}
+              onChange={(v) => {
+                setDraftNamespace(v)
+                setNamespace(v)
+                setPageNo(1)
+              }}
               options={[
                 { label: '全部受管命名空间', value: 'ALL' },
-                ...(nsQuery.data ?? ['ziwei-test', 'data-test']).map((ns) => ({
+                ...managedNamespaces.map((ns) => ({
                   label: `命名空间: ${ns}`,
                   value: ns,
                 })),
               ]}
-            />
+            />,
             <Select
+              key="kind"
               allowClear
-              style={{ width: 160 }}
+              style={{ width: '100%' }}
               placeholder="工作负载类型"
-              value={kind || undefined}
-              onChange={(v) => setKind(v ?? '')}
-              options={[
-                { label: 'Deployment', value: 'Deployment' },
-                { label: 'StatefulSet', value: 'StatefulSet' },
-                { label: 'CronJob', value: 'CronJob' },
-                { label: 'Job', value: 'Job' },
-              ]}
-            />
-            <Input.Search
+              value={draftKind || undefined}
+              onChange={(v) => {
+                const next = v ?? ''
+                setDraftKind(next)
+                setKind(next)
+                setPageNo(1)
+              }}
+              options={[...WORKLOAD_KIND_OPTIONS]}
+            />,
+            <Input
+              key="keyword"
               allowClear
-              style={{ width: 240 }}
               placeholder="搜索工作负载名 / 应用 / 镜像..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-            />
+              value={draftKeyword}
+              onChange={(e) => {
+                const v = e.target.value
+                setDraftKeyword(v)
+                if (!v) {
+                  setKeyword('')
+                  setPageNo(1)
+                }
+              }}
+            />,
+          ],
+          loading: workloadsQuery.isFetching,
+          onSearch: () => {
+            setNamespace(draftNamespace)
+            setKind(draftKind)
+            setKeyword(draftKeyword.trim())
+            setPageNo(1)
+          },
+          onReset: () => {
+            setDraftNamespace('ziwei-test')
+            setDraftKind('')
+            setDraftKeyword('')
+            setNamespace('ziwei-test')
+            setKind('')
+            setKeyword('')
+            setPageNo(1)
+          },
+        }}
+        actions={
+          <Space wrap>
             <Button
               icon={<ReloadOutlined />}
               loading={workloadsQuery.isFetching}
@@ -336,55 +447,43 @@ export function K8sWorkloadsPage() {
             </Button>
           </Space>
         }
-        toolbar={
-          <Row gutter={[16, 16]} style={{ width: '100%' }}>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic title="工作负载总数" value={rows.length} />
-              </Card>
-            </Col>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic
-                  title="健康就绪"
-                  value={healthyCount}
-                  styles={{ content: { color: '#16a34a' } }}
-                />
-              </Card>
-            </Col>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic
-                  title="异常 / 待排查"
-                  value={unhealthyCount}
-                  styles={{ content: { color: unhealthyCount > 0 ? '#dc2626' : undefined } }}
-                />
-              </Card>
-            </Col>
-          </Row>
+        footer={
+          <span>
+            共 <strong>{rows.length.toLocaleString('zh-CN')}</strong> 项 · 健康就绪{' '}
+            <strong style={{ color: '#16a34a' }}>{healthyCount}</strong> · 异常待排查{' '}
+            <strong style={{ color: unhealthyCount > 0 ? '#dc2626' : undefined }}>{unhealthyCount}</strong>
+          </span>
         }
-        pageState={{ loading: false, error: undefined, empty: false }}
+        pageState={{
+          loading: workloadsQuery.isLoading,
+          error: workloadsQuery.error ?? null,
+          empty: false,
+          onRetry: () => void workloadsQuery.refetch(),
+        }}
+        pagination={{
+          mode: 'page',
+          current: pageNo,
+          pageSize,
+          total: rows.length,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50],
+          onChange: (nextPage, nextSize) => {
+            if (nextSize !== pageSize) {
+              setPageSize(nextSize)
+              setPageNo(1)
+            } else {
+              setPageNo(nextPage)
+            }
+          },
+        }}
         table={
-          <>
-            {workloadsQuery.error && (
-              <Alert
-                type="error"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title="加载工作负载失败"
-                description={workloadsQuery.error.message}
-              />
-            )}
-            <Table
-              size="small"
-              rowKey={(r) => `${r.namespace}:${r.kind}:${r.name}`}
-              loading={workloadsQuery.isLoading}
-              columns={columns}
-              dataSource={rows}
-              scroll={{ x: 'max-content' }}
-              pagination={{ pageSize: 15, showSizeChanger: true }}
-            />
-          </>
+          <WorkspaceTable<K8sWorkloadSnapshot>
+            rowKey={(r) => `${r.namespace}:${r.kind}:${r.name}`}
+            loading={workloadsQuery.isLoading}
+            locale={{ emptyText: '暂无工作负载记录' }}
+            columns={columns}
+            dataSource={pagedRows}
+          />
         }
       />
 

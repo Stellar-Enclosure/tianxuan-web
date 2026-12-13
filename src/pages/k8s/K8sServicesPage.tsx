@@ -1,18 +1,19 @@
 import { ClusterOutlined, CodeOutlined, ReloadOutlined } from '@ant-design/icons'
-import { WorkspaceList, useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import {
+  WorkspaceEllipsisText,
+  WorkspaceList,
+  WorkspaceOverflowTags,
+  WorkspaceTable,
+  type WorkspaceTableColumn,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Alert,
   Button,
-  Card,
-  Col,
   Descriptions,
   Drawer,
   Input,
-  Row,
   Select,
   Space,
-  Statistic,
   Table,
   Tag,
   Typography,
@@ -29,12 +30,27 @@ import {
 import { PodLogDrawer } from '../../components/PodLogDrawer'
 import { formatLocalTime } from '../../lib/format'
 
+const SERVICE_TYPE_FILTER_OPTIONS = [
+  { label: 'ClusterIP', value: 'ClusterIP' },
+  { label: 'NodePort', value: 'NodePort' },
+  { label: 'LoadBalancer', value: 'LoadBalancer' },
+  { label: 'ExternalName', value: 'ExternalName' },
+] as const
+
 export function K8sServicesPage() {
-  const { embedded } = useEmbeddedWorkbench()
   const [searchParams] = useSearchParams()
-  const [namespace, setNamespace] = useState<string>(() => searchParams.get('namespace') || 'ziwei-test')
+  const initialNamespace = searchParams.get('namespace') || 'ziwei-test'
+
+  const [draftNamespace, setDraftNamespace] = useState<string>(initialNamespace)
+  const [draftAppCode, setDraftAppCode] = useState<string>('')
+  const [draftKeyword, setDraftKeyword] = useState<string>('')
+
+  const [namespace, setNamespace] = useState<string>(initialNamespace)
   const [appCode, setAppCode] = useState<string>('')
   const [keyword, setKeyword] = useState<string>('')
+
+  const [pageNo, setPageNo] = useState<number>(1)
+  const [pageSize, setPageSize] = useState<number>(20)
   const [selectedService, setSelectedService] = useState<K8sServiceSnapshot | null>(null)
   const [logPod, setLogPod] = useState<K8sPodSnapshot | null>(null)
 
@@ -56,16 +72,30 @@ export function K8sServicesPage() {
       ),
   })
 
+  const managedNamespaces = useMemo(
+    () => nsQuery.data ?? ['ziwei-test', 'data-test'],
+    [nsQuery.data],
+  )
+  const namespaceFilterOptions = useMemo(
+    () => managedNamespaces.map((ns) => ({ label: ns, value: ns })),
+    [managedNamespaces],
+  )
+
   const rows = useMemo(() => servicesQuery.data ?? [], [servicesQuery.data])
   const appOptions = useMemo(() => {
     const codes = Array.from(new Set(rows.map((r) => r.appCode).filter(Boolean))).sort()
     return codes.map((c) => ({ label: `应用: ${c}`, value: c }))
   }, [rows])
 
+  const healthyCount = useMemo(() => rows.filter((r) => r.healthy).length, [rows])
   const totalReadyEndpoints = useMemo(
     () => rows.reduce((acc, item) => acc + item.readyEndpoints, 0),
     [rows],
   )
+  const pagedRows = useMemo(() => {
+    const start = (pageNo - 1) * pageSize
+    return rows.slice(start, start + pageSize)
+  }, [rows, pageNo, pageSize])
 
   const openPodLogByName = async (ns: string, podName: string) => {
     const pods = await k8sApi.listPods({ namespace: ns, keyword: podName })
@@ -75,84 +105,128 @@ export function K8sServicesPage() {
     }
   }
 
-  const columns: ColumnsType<K8sServiceSnapshot> = [
-    {
-      title: '作用域 / 应用归属',
-      key: 'scope',
-      width: 200,
-      render: (_, r) => (
-        <Space direction="vertical" size={1}>
-          <Typography.Text code>
-            {r.bizCode} / {r.env} / {r.appCode}
-          </Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            K8s Namespace: {r.namespace}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    {
-      title: 'K8s Service 名称',
-      dataIndex: 'name',
-      key: 'name',
-      render: (name: string, r) => (
-        <Space direction="vertical" size={1}>
+  const columns = useMemo<WorkspaceTableColumn<K8sServiceSnapshot>[]>(
+    () => [
+      {
+        title: 'K8s Service 名称',
+        dataIndex: 'name',
+        key: 'name',
+        fieldType: 'text',
+        width: 220,
+        render: (name: string) => (
           <Space size={6}>
             <ClusterOutlined style={{ color: '#1677ff' }} />
-            <Typography.Text strong>{name}</Typography.Text>
-            <Tag>{r.serviceType}</Tag>
+            <WorkspaceEllipsisText value={name} strong />
           </Space>
-          <Typography.Text type="secondary" copyable={{ text: r.clusterIp }} style={{ fontSize: 12 }}>
-            ClusterIP: {r.clusterIp || 'Headless'}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    {
-      title: '端口映射 (Port → Target)',
-      key: 'ports',
-      render: (_, r) => (
-        <Space wrap size={4}>
-          {(r.ports ?? []).map((p) => (
-            <Tag key={`${p.name}:${p.port}:${p.protocol}`} color="blue">
-              {p.name ? `${p.name}: ` : ''}
-              {p.port}→{p.targetPort} ({p.appProtocol || p.protocol})
-            </Tag>
-          ))}
-        </Space>
-      ),
-    },
-    {
-      title: '活跃 Endpoint 实例',
-      key: 'endpoints',
-      width: 170,
-      render: (_, r) => (
-        <Space>
-          <Tag color={r.healthy ? 'success' : 'error'}>
+        ),
+      },
+      {
+        title: '命名空间',
+        dataIndex: 'namespace',
+        key: 'namespace',
+        fieldType: 'enum',
+        filterOptions: namespaceFilterOptions,
+        width: 125,
+        render: (ns: string) => (
+          <Tag color="geekblue" style={{ margin: 0 }}>
+            {ns}
+          </Tag>
+        ),
+      },
+      {
+        title: '作用域 / 应用归属',
+        key: 'scope',
+        fieldType: 'text',
+        width: 220,
+        filterValue: (r) => `${r.bizCode} / ${r.env} / ${r.appCode}`,
+        sortValue: (r) => `${r.bizCode}/${r.env}/${r.appCode}`,
+        render: (_, r) => (
+          <WorkspaceEllipsisText value={`${r.bizCode} / ${r.env} / ${r.appCode}`} code />
+        ),
+      },
+      {
+        title: '类型',
+        dataIndex: 'serviceType',
+        key: 'serviceType',
+        fieldType: 'enum',
+        filterOptions: SERVICE_TYPE_FILTER_OPTIONS,
+        width: 115,
+        render: (t: string) => <Tag style={{ margin: 0 }}>{t}</Tag>,
+      },
+      {
+        title: 'ClusterIP',
+        dataIndex: 'clusterIp',
+        key: 'clusterIp',
+        fieldType: 'text',
+        mono: true,
+        width: 145,
+        render: (ip: string) =>
+          ip ? (
+            <Typography.Text code copyable={{ text: ip }}>
+              {ip}
+            </Typography.Text>
+          ) : (
+            <Typography.Text type="secondary">Headless</Typography.Text>
+          ),
+      },
+      {
+        title: '端口映射 (Port → Target)',
+        key: 'ports',
+        fieldType: 'text',
+        width: 230,
+        filterValue: (r) =>
+          (r.ports ?? [])
+            .map((p) => `${p.name ? `${p.name}:` : ''}${p.port}->${p.targetPort}`)
+            .join(','),
+        sortValue: (r) => r.ports?.length ?? 0,
+        render: (_, r) => (
+          <WorkspaceOverflowTags
+            items={(r.ports ?? []).map((p) => ({
+              key: `${p.name}:${p.port}:${p.protocol}`,
+              color: 'blue',
+              label: `${p.name ? `${p.name}: ` : ''}${p.port}→${p.targetPort} (${p.appProtocol || p.protocol})`,
+            }))}
+            maxVisible={2}
+            tagMaxWidth={180}
+            popoverTitle="端口映射"
+          />
+        ),
+      },
+      {
+        title: '活跃 Endpoint',
+        dataIndex: 'readyEndpoints',
+        key: 'readyEndpoints',
+        fieldType: 'number',
+        align: 'right',
+        width: 140,
+        render: (_, r) => (
+          <Tag color={r.healthy ? 'success' : 'error'} style={{ margin: 0 }}>
             就绪 {r.readyEndpoints} / {r.totalEndpoints}
           </Tag>
-        </Space>
-      ),
-    },
-    {
-      title: '最近观测时间',
-      dataIndex: 'observedAt',
-      key: 'observedAt',
-      width: 165,
-      render: (v: string) => formatLocalTime(v),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      fixed: 'right',
-      width: 130,
-      render: (_, r) => (
-        <Button size="small" type="primary" onClick={() => setSelectedService(r)}>
-          查看实例端点
-        </Button>
-      ),
-    },
-  ]
+        ),
+      },
+      {
+        title: '最近观测时间',
+        dataIndex: 'observedAt',
+        key: 'observedAt',
+        fieldType: 'datetime',
+        width: 170,
+        render: (v: string) => <WorkspaceEllipsisText value={formatLocalTime(v)} mono />,
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        isAction: true,
+        width: 130,
+        render: (_, r) => (
+          <Button size="small" type="primary" onClick={() => setSelectedService(r)}>
+            查看实例端点
+          </Button>
+        ),
+      },
+    ],
+    [namespaceFilterOptions],
+  )
 
   const endpointColumns: ColumnsType<K8sEndpointItem> = [
     {
@@ -211,39 +285,88 @@ export function K8sServicesPage() {
   ]
 
   return (
-    <div style={{ padding: embedded ? 0 : 16 }}>
+    <div
+      style={{
+        flex: '1 1 0%',
+        height: '100%',
+        minHeight: 0,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
       <WorkspaceList
         ariaLabel="K8s 服务注册与端点"
-        filters={
-          <Space wrap>
+        preserveTableOnEmpty
+        search={{
+          items: [
             <Select
-              style={{ width: 170 }}
-              value={namespace}
-              onChange={setNamespace}
+              key="namespace"
+              style={{ width: '100%' }}
+              value={draftNamespace}
+              onChange={(v) => {
+                setDraftNamespace(v)
+                setNamespace(v)
+                setPageNo(1)
+              }}
               options={[
                 { label: '全部受管命名空间', value: 'ALL' },
-                ...(nsQuery.data ?? ['ziwei-test', 'data-test']).map((ns) => ({
+                ...managedNamespaces.map((ns) => ({
                   label: `命名空间: ${ns}`,
                   value: ns,
                 })),
               ]}
-            />
+            />,
             <Select
+              key="appCode"
               allowClear
               showSearch
-              style={{ width: 180 }}
+              style={{ width: '100%' }}
               placeholder="按应用筛选"
-              value={appCode || undefined}
-              onChange={(v) => setAppCode(v ?? '')}
+              value={draftAppCode || undefined}
+              onChange={(v) => {
+                const next = v ?? ''
+                setDraftAppCode(next)
+                setAppCode(next)
+                setPageNo(1)
+              }}
               options={appOptions}
-            />
-            <Input.Search
+            />,
+            <Input
+              key="keyword"
               allowClear
-              style={{ width: 250 }}
               placeholder="搜索 Service 名称 / ClusterIP..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-            />
+              value={draftKeyword}
+              onChange={(e) => {
+                const v = e.target.value
+                setDraftKeyword(v)
+                if (!v) {
+                  setKeyword('')
+                  setPageNo(1)
+                }
+              }}
+            />,
+          ],
+          loading: servicesQuery.isFetching,
+          onSearch: () => {
+            setNamespace(draftNamespace)
+            setAppCode(draftAppCode)
+            setKeyword(draftKeyword.trim())
+            setPageNo(1)
+          },
+          onReset: () => {
+            setDraftNamespace('ziwei-test')
+            setDraftAppCode('')
+            setDraftKeyword('')
+            setNamespace('ziwei-test')
+            setAppCode('')
+            setKeyword('')
+            setPageNo(1)
+          },
+        }}
+        actions={
+          <Space wrap>
             <Button
               icon={<ReloadOutlined />}
               loading={servicesQuery.isFetching}
@@ -253,55 +376,43 @@ export function K8sServicesPage() {
             </Button>
           </Space>
         }
-        toolbar={
-          <Row gutter={[16, 16]} style={{ width: '100%' }}>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic title="已发现 K8s 服务总数" value={rows.length} />
-              </Card>
-            </Col>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic
-                  title="健康服务数"
-                  value={rows.filter((r) => r.healthy).length}
-                  styles={{ content: { color: '#16a34a' } }}
-                />
-              </Card>
-            </Col>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic
-                  title="实时就绪 Pod 端点数"
-                  value={totalReadyEndpoints}
-                  styles={{ content: { color: '#1677ff' } }}
-                />
-              </Card>
-            </Col>
-          </Row>
+        footer={
+          <span>
+            共 <strong>{rows.length.toLocaleString('zh-CN')}</strong> 个服务 · 健康{' '}
+            <strong style={{ color: '#16a34a' }}>{healthyCount}</strong> · 就绪端点{' '}
+            <strong style={{ color: '#1677ff' }}>{totalReadyEndpoints}</strong>
+          </span>
         }
-        pageState={{ loading: false, error: undefined, empty: false }}
+        pageState={{
+          loading: servicesQuery.isLoading,
+          error: servicesQuery.error ?? null,
+          empty: false,
+          onRetry: () => void servicesQuery.refetch(),
+        }}
+        pagination={{
+          mode: 'page',
+          current: pageNo,
+          pageSize,
+          total: rows.length,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50],
+          onChange: (nextPage, nextSize) => {
+            if (nextSize !== pageSize) {
+              setPageSize(nextSize)
+              setPageNo(1)
+            } else {
+              setPageNo(nextPage)
+            }
+          },
+        }}
         table={
-          <>
-            {servicesQuery.error && (
-              <Alert
-                type="error"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title="查询 Kubernetes Service 注册信息失败"
-                description={servicesQuery.error.message}
-              />
-            )}
-            <Table
-              size="small"
-              rowKey={(r) => `${r.namespace}:${r.name}`}
-              loading={servicesQuery.isLoading}
-              columns={columns}
-              dataSource={rows}
-              scroll={{ x: 'max-content' }}
-              pagination={{ pageSize: 15, showSizeChanger: true }}
-            />
-          </>
+          <WorkspaceTable<K8sServiceSnapshot>
+            rowKey={(r) => `${r.namespace}:${r.name}`}
+            loading={servicesQuery.isLoading}
+            locale={{ emptyText: '暂无 Kubernetes Service 记录' }}
+            columns={columns}
+            dataSource={pagedRows}
+          />
         }
       />
 

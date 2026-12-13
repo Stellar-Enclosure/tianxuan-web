@@ -1,31 +1,48 @@
 import { ReloadOutlined } from '@ant-design/icons'
-import { WorkspaceList, useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
-import { useQuery } from '@tanstack/react-query'
 import {
-  Alert,
-  Button,
-  Card,
-  Col,
-  Input,
-  Row,
-  Select,
-  Space,
-  Statistic,
-  Table,
-  Tag,
-  Typography,
-} from 'antd'
-import type { ColumnsType } from 'antd/es/table'
-import { useState } from 'react'
+  WorkspaceEllipsisText,
+  WorkspaceList,
+  WorkspaceTable,
+  type WorkspaceTableColumn,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { useQuery } from '@tanstack/react-query'
+import { Button, Input, Select, Space, Tag } from 'antd'
+import { useMemo, useState } from 'react'
 import { k8sApi, type K8sEventSnapshot } from '../../api/k8sApi'
 import { formatLocalTime } from '../../lib/format'
 
+const EVENT_TYPE_OPTIONS = [
+  { label: 'Warning (告警)', value: 'Warning' },
+  { label: 'Normal (常规)', value: 'Normal' },
+] as const
+
+const EVENT_TYPE_FILTER_OPTIONS = [
+  { label: 'Warning', value: 'Warning' },
+  { label: 'Normal', value: 'Normal' },
+] as const
+
+const INVOLVED_KIND_OPTIONS = [
+  { label: 'Pod', value: 'Pod' },
+  { label: 'Deployment', value: 'Deployment' },
+  { label: 'StatefulSet', value: 'StatefulSet' },
+  { label: 'ReplicaSet', value: 'ReplicaSet' },
+  { label: 'Job', value: 'Job' },
+  { label: 'CronJob', value: 'CronJob' },
+] as const
+
 export function K8sEventsPage() {
-  const { embedded } = useEmbeddedWorkbench()
+  const [draftNamespace, setDraftNamespace] = useState<string>('ALL')
+  const [draftType, setDraftType] = useState<string>('')
+  const [draftInvolvedKind, setDraftInvolvedKind] = useState<string>('')
+  const [draftKeyword, setDraftKeyword] = useState<string>('')
+
   const [namespace, setNamespace] = useState<string>('ALL')
   const [type, setType] = useState<string>('')
   const [involvedKind, setInvolvedKind] = useState<string>('')
   const [keyword, setKeyword] = useState<string>('')
+
+  const [pageNo, setPageNo] = useState<number>(1)
+  const [pageSize, setPageSize] = useState<number>(20)
 
   const nsQuery = useQuery({
     queryKey: ['tianxuan', 'k8s-namespaces'],
@@ -46,112 +63,201 @@ export function K8sEventsPage() {
       ),
   })
 
-  const rows = eventsQuery.data ?? []
-  const warnings = rows.filter((e) => e.type === 'Warning').length
+  const managedNamespaces = useMemo(
+    () => nsQuery.data ?? ['ziwei-test', 'data-test'],
+    [nsQuery.data],
+  )
+  const namespaceFilterOptions = useMemo(
+    () => managedNamespaces.map((ns) => ({ label: ns, value: ns })),
+    [managedNamespaces],
+  )
 
-  const columns: ColumnsType<K8sEventSnapshot> = [
-    {
-      title: '最近发生时间',
-      dataIndex: 'lastTimestamp',
-      key: 'lastTimestamp',
-      width: 170,
-      render: (v: string) => formatLocalTime(v),
-    },
-    {
-      title: '级别',
-      dataIndex: 'type',
-      key: 'type',
-      width: 95,
-      render: (t: string) => (
-        <Tag color={t === 'Warning' ? 'error' : 'blue'}>{t}</Tag>
-      ),
-    },
-    {
-      title: '事件原因',
-      dataIndex: 'reason',
-      key: 'reason',
-      width: 160,
-      render: (r: string) => <Typography.Text strong>{r}</Typography.Text>,
-    },
-    {
-      title: '涉及对象',
-      key: 'object',
-      width: 240,
-      render: (_, e) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text code>
-            {e.involvedKind}/{e.involvedName}
-          </Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {e.namespace} {e.source ? `· ${e.source}` : ''}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    {
-      title: '次数',
-      dataIndex: 'count',
-      key: 'count',
-      width: 70,
-    },
-    {
-      title: '详细消息',
-      dataIndex: 'message',
-      key: 'message',
-    },
-  ]
+  const rows = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data])
+  const warnings = useMemo(() => rows.filter((e) => e.type === 'Warning').length, [rows])
+  const pagedRows = useMemo(() => {
+    const start = (pageNo - 1) * pageSize
+    return rows.slice(start, start + pageSize)
+  }, [rows, pageNo, pageSize])
+
+  const columns = useMemo<WorkspaceTableColumn<K8sEventSnapshot>[]>(
+    () => [
+      {
+        title: '最近发生时间',
+        dataIndex: 'lastTimestamp',
+        key: 'lastTimestamp',
+        fieldType: 'datetime',
+        width: 175,
+        render: (v: string) => <WorkspaceEllipsisText value={formatLocalTime(v)} mono />,
+      },
+      {
+        title: '级别',
+        dataIndex: 'type',
+        key: 'type',
+        fieldType: 'enum',
+        filterOptions: EVENT_TYPE_FILTER_OPTIONS,
+        width: 100,
+        render: (t: string) => (
+          <Tag color={t === 'Warning' ? 'error' : 'blue'} style={{ margin: 0 }}>
+            {t}
+          </Tag>
+        ),
+      },
+      {
+        title: '事件原因',
+        dataIndex: 'reason',
+        key: 'reason',
+        fieldType: 'text',
+        strong: true,
+        width: 165,
+      },
+      {
+        title: '涉及对象',
+        key: 'object',
+        fieldType: 'text',
+        width: 240,
+        filterValue: (e) => `${e.involvedKind}/${e.involvedName}`,
+        sortValue: (e) => `${e.involvedKind}/${e.involvedName}`,
+        render: (_, e) => (
+          <WorkspaceEllipsisText
+            value={`${e.involvedKind}/${e.involvedName}`}
+            tooltip={`${e.namespace} · ${e.involvedKind}/${e.involvedName}${e.source ? ` (${e.source})` : ''}`}
+            code
+          />
+        ),
+      },
+      {
+        title: '命名空间',
+        dataIndex: 'namespace',
+        key: 'namespace',
+        fieldType: 'enum',
+        filterOptions: namespaceFilterOptions,
+        width: 125,
+        render: (ns: string) => (
+          <Tag color="geekblue" style={{ margin: 0 }}>
+            {ns}
+          </Tag>
+        ),
+      },
+      {
+        title: '次数',
+        dataIndex: 'count',
+        key: 'count',
+        fieldType: 'number',
+        align: 'right',
+        width: 80,
+        mono: true,
+      },
+      {
+        title: '详细消息',
+        dataIndex: 'message',
+        key: 'message',
+        fieldType: 'text',
+        width: 360,
+        render: (msg: string) => <WorkspaceEllipsisText value={msg} />,
+      },
+    ],
+    [namespaceFilterOptions],
+  )
 
   return (
-    <div style={{ padding: embedded ? 0 : 16 }}>
+    <div
+      style={{
+        flex: '1 1 0%',
+        height: '100%',
+        minHeight: 0,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
       <WorkspaceList
         ariaLabel="Kubernetes 集群事件"
-        filters={
-          <Space wrap>
+        preserveTableOnEmpty
+        search={{
+          items: [
             <Select
-              style={{ width: 170 }}
-              value={namespace}
-              onChange={setNamespace}
+              key="namespace"
+              style={{ width: '100%' }}
+              value={draftNamespace}
+              onChange={(v) => {
+                setDraftNamespace(v)
+                setNamespace(v)
+                setPageNo(1)
+              }}
               options={[
                 { label: '全部受管命名空间', value: 'ALL' },
-                ...(nsQuery.data ?? ['ziwei-test', 'data-test']).map((ns) => ({
+                ...managedNamespaces.map((ns) => ({
                   label: `命名空间: ${ns}`,
                   value: ns,
                 })),
               ]}
-            />
+            />,
             <Select
+              key="type"
               allowClear
-              style={{ width: 140 }}
+              style={{ width: '100%' }}
               placeholder="事件级别"
-              value={type || undefined}
-              onChange={(v) => setType(v ?? '')}
-              options={[
-                { label: 'Warning (告警)', value: 'Warning' },
-                { label: 'Normal (常规)', value: 'Normal' },
-              ]}
-            />
+              value={draftType || undefined}
+              onChange={(v) => {
+                const next = v ?? ''
+                setDraftType(next)
+                setType(next)
+                setPageNo(1)
+              }}
+              options={[...EVENT_TYPE_OPTIONS]}
+            />,
             <Select
+              key="involvedKind"
               allowClear
-              style={{ width: 150 }}
+              style={{ width: '100%' }}
               placeholder="资源类型"
-              value={involvedKind || undefined}
-              onChange={(v) => setInvolvedKind(v ?? '')}
-              options={[
-                { label: 'Pod', value: 'Pod' },
-                { label: 'Deployment', value: 'Deployment' },
-                { label: 'StatefulSet', value: 'StatefulSet' },
-                { label: 'ReplicaSet', value: 'ReplicaSet' },
-                { label: 'Job', value: 'Job' },
-                { label: 'CronJob', value: 'CronJob' },
-              ]}
-            />
-            <Input.Search
+              value={draftInvolvedKind || undefined}
+              onChange={(v) => {
+                const next = v ?? ''
+                setDraftInvolvedKind(next)
+                setInvolvedKind(next)
+                setPageNo(1)
+              }}
+              options={[...INVOLVED_KIND_OPTIONS]}
+            />,
+            <Input
+              key="keyword"
               allowClear
-              style={{ width: 250 }}
               placeholder="搜索原因 / 对象名 / 消息关键字..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-            />
+              value={draftKeyword}
+              onChange={(e) => {
+                const v = e.target.value
+                setDraftKeyword(v)
+                if (!v) {
+                  setKeyword('')
+                  setPageNo(1)
+                }
+              }}
+            />,
+          ],
+          loading: eventsQuery.isFetching,
+          onSearch: () => {
+            setNamespace(draftNamespace)
+            setType(draftType)
+            setInvolvedKind(draftInvolvedKind)
+            setKeyword(draftKeyword.trim())
+            setPageNo(1)
+          },
+          onReset: () => {
+            setDraftNamespace('ALL')
+            setDraftType('')
+            setDraftInvolvedKind('')
+            setDraftKeyword('')
+            setNamespace('ALL')
+            setType('')
+            setInvolvedKind('')
+            setKeyword('')
+            setPageNo(1)
+          },
+        }}
+        actions={
+          <Space wrap>
             <Button
               icon={<ReloadOutlined />}
               loading={eventsQuery.isFetching}
@@ -161,51 +267,43 @@ export function K8sEventsPage() {
             </Button>
           </Space>
         }
-        toolbar={
-          <Row gutter={[16, 16]} style={{ width: '100%' }}>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic title="当前筛选事件数" value={rows.length} />
-              </Card>
-            </Col>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic
-                  title="Warning 告警事件"
-                  value={warnings}
-                  styles={{ content: { color: warnings > 0 ? '#dc2626' : '#16a34a' } }}
-                />
-              </Card>
-            </Col>
-            <Col xs={8}>
-              <Card size="small">
-                <Statistic title="Normal 常规事件" value={rows.length - warnings} />
-              </Card>
-            </Col>
-          </Row>
+        footer={
+          <span>
+            共 <strong>{rows.length.toLocaleString('zh-CN')}</strong> 条 · Warning{' '}
+            <strong style={{ color: warnings > 0 ? '#dc2626' : '#16a34a' }}>{warnings}</strong> · Normal{' '}
+            <strong>{rows.length - warnings}</strong>
+          </span>
         }
-        pageState={{ loading: false, error: undefined, empty: false }}
+        pageState={{
+          loading: eventsQuery.isLoading,
+          error: eventsQuery.error ?? null,
+          empty: false,
+          onRetry: () => void eventsQuery.refetch(),
+        }}
+        pagination={{
+          mode: 'page',
+          current: pageNo,
+          pageSize,
+          total: rows.length,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50, 100],
+          onChange: (nextPage, nextSize) => {
+            if (nextSize !== pageSize) {
+              setPageSize(nextSize)
+              setPageNo(1)
+            } else {
+              setPageNo(nextPage)
+            }
+          },
+        }}
         table={
-          <>
-            {eventsQuery.error && (
-              <Alert
-                type="error"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title="查询 K8s 事件流失败"
-                description={eventsQuery.error.message}
-              />
-            )}
-            <Table
-              size="small"
-              rowKey={(e) => `${e.namespace}:${e.name}`}
-              loading={eventsQuery.isLoading}
-              columns={columns}
-              dataSource={rows}
-              scroll={{ x: 'max-content' }}
-              pagination={{ pageSize: 20, showSizeChanger: true }}
-            />
-          </>
+          <WorkspaceTable<K8sEventSnapshot>
+            rowKey={(e) => `${e.namespace}:${e.name}`}
+            loading={eventsQuery.isLoading}
+            locale={{ emptyText: '暂无集群事件记录' }}
+            columns={columns}
+            dataSource={pagedRows}
+          />
         }
       />
     </div>

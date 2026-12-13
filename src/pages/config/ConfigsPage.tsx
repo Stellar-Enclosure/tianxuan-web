@@ -6,10 +6,14 @@ import {
   ReloadOutlined,
   SendOutlined,
 } from '@ant-design/icons'
-import { WorkspaceList, useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import {
+  WorkspaceEllipsisText,
+  WorkspaceList,
+  WorkspaceTable,
+  type WorkspaceTableColumn,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Alert,
   Button,
   Drawer,
   Form,
@@ -19,10 +23,8 @@ import {
   Space,
   Table,
   Tag,
-  Typography,
   message,
 } from 'antd'
-import type { ColumnsType } from 'antd/es/table'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -33,10 +35,17 @@ import {
 import { useAuth } from '../../auth/AuthContext'
 import {
   emptyTianshuScope,
-  TianshuScopeFilter,
+  useTianshuScopeFilterItems,
   type TianshuScopeValue,
 } from '../../components/TianshuScopeFilter'
 import { formatLocalTime } from '../../lib/format'
+
+const FORMAT_FILTER_OPTIONS = [
+  { label: 'YAML', value: 'YAML' },
+  { label: 'JSON', value: 'JSON' },
+  { label: 'PROPERTIES', value: 'PROPERTIES' },
+  { label: 'TEXT', value: 'TEXT' },
+] as const
 
 function makeChangeId(): string {
   const ts = Date.now().toString(36)
@@ -45,7 +54,6 @@ function makeChangeId(): string {
 }
 
 export function ConfigsPage() {
-  const { embedded } = useEmbeddedWorkbench()
   const { tenantId } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -55,11 +63,17 @@ export function ConfigsPage() {
 
   const [draftScope, setDraftScope] = useState<TianshuScopeValue>({ ...emptyTianshuScope })
   const [scope, setScope] = useState<TianshuScopeValue>({ ...emptyTianshuScope })
-  const [page, setPage] = useState({ pageNo: 1, pageSize: 10 })
+  const [page, setPage] = useState({ pageNo: 1, pageSize: 20 })
 
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<TianshuConfigItem | null>(null)
   const [historyTarget, setHistoryTarget] = useState<TianshuConfigItem | null>(null)
+
+  const scopeFilterItems = useTianshuScopeFilterItems({
+    value: draftScope,
+    onChange: setDraftScope,
+    includeNamespace: true,
+  })
 
   const configsQuery = useQuery({
     queryKey: ['tianxuan', 'tianshu-configs', tenantId, scope, page],
@@ -192,107 +206,126 @@ export function ConfigsPage() {
     })
   }
 
-  const columns: ColumnsType<TianshuConfigItem> = [
-    {
-      title: '作用域 (业务域 / 环境 / 应用)',
-      key: 'scope',
-      render: (_, r) => (
-        <Typography.Text code>
-          {r.bizCode} / {r.env} / {r.appCode}
-        </Typography.Text>
-      ),
-    },
-    {
-      title: '资源名',
-      dataIndex: 'resourceName',
-      key: 'resourceName',
-      render: (v: string) => <Typography.Text strong>{v}</Typography.Text>,
-    },
-    {
-      title: '格式 / 版本',
-      key: 'meta',
-      width: 150,
-      render: (_, r) => (
-        <Space size={4}>
-          <Tag color="blue">{r.format}</Tag>
-          <Tag>v{r.version}</Tag>
-        </Space>
-      ),
-    },
-    {
-      title: '描述',
-      dataIndex: 'description',
-      key: 'description',
-      ellipsis: true,
-      render: (v: string) => v || '—',
-    },
-    {
-      title: '更新时间',
-      dataIndex: 'updatedAt',
-      key: 'updatedAt',
-      width: 170,
-      render: (v: string) => formatLocalTime(v),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      fixed: 'right',
-      width: 260,
-      render: (_, r) => (
-        <Space size={4}>
-          <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(r)}>
-            编辑
-          </Button>
-          <Button
-            size="small"
-            type="primary"
-            ghost
-            icon={<SendOutlined />}
-            loading={publishMutation.isPending}
-            onClick={() => publishMutation.mutate(r)}
-          >
-            发布
-          </Button>
-          <Button size="small" icon={<HistoryOutlined />} onClick={() => setHistoryTarget(r)}>
-            版本
-          </Button>
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => confirmDelete(r)} />
-        </Space>
-      ),
-    },
+  const columns: WorkspaceTableColumn<TianshuConfigItem>[] = [
+      {
+        title: '作用域 (业务域 / 环境 / 应用)',
+        key: 'scope',
+        fieldType: 'text',
+        width: 240,
+        filterValue: (r) => `${r.bizCode} / ${r.env} / ${r.appCode}`,
+        sortValue: (r) => `${r.bizCode}/${r.env}/${r.appCode}`,
+        render: (_, r) => (
+          <WorkspaceEllipsisText value={`${r.bizCode} / ${r.env} / ${r.appCode}`} code />
+        ),
+      },
+      {
+        title: '资源名',
+        dataIndex: 'resourceName',
+        key: 'resourceName',
+        fieldType: 'text',
+        strong: true,
+        width: 210,
+      },
+      {
+        title: '格式',
+        dataIndex: 'format',
+        key: 'format',
+        fieldType: 'enum',
+        filterOptions: FORMAT_FILTER_OPTIONS,
+        width: 110,
+        render: (fmt: string) => (
+          <Tag color="blue" style={{ margin: 0 }}>
+            {fmt}
+          </Tag>
+        ),
+      },
+      {
+        title: '版本',
+        dataIndex: 'version',
+        key: 'version',
+        fieldType: 'number',
+        align: 'right',
+        width: 90,
+        render: (ver: number) => <Tag style={{ margin: 0 }}>v{ver}</Tag>,
+      },
+      {
+        title: '描述',
+        dataIndex: 'description',
+        key: 'description',
+        fieldType: 'text',
+        width: 220,
+      },
+      {
+        title: '更新时间',
+        dataIndex: 'updatedAt',
+        key: 'updatedAt',
+        fieldType: 'datetime',
+        width: 175,
+        render: (v: string) => (
+          <WorkspaceEllipsisText value={formatLocalTime(v)} mono />
+        ),
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        isAction: true,
+        width: 250,
+        render: (_, r) => (
+          <>
+            <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(r)}>
+              编辑
+            </Button>
+            <Button
+              size="small"
+              type="primary"
+              ghost
+              icon={<SendOutlined />}
+              loading={publishMutation.isPending}
+              onClick={() => publishMutation.mutate(r)}
+            >
+              发布
+            </Button>
+            <Button size="small" icon={<HistoryOutlined />} onClick={() => setHistoryTarget(r)}>
+              版本
+            </Button>
+            <Button size="small" danger icon={<DeleteOutlined />} onClick={() => confirmDelete(r)} />
+          </>
+        ),
+      },
   ]
 
   return (
-    <div style={{ padding: embedded ? 0 : 16 }}>
+    <div
+      style={{
+        flex: '1 1 0%',
+        height: '100%',
+        minHeight: 0,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
       {contextHolder}
       {modalContextHolder}
       <WorkspaceList
         ariaLabel="动态配置资源管理"
-        filters={
+        preserveTableOnEmpty
+        search={{
+          items: scopeFilterItems,
+          loading: configsQuery.isFetching,
+          onSearch: () => {
+            setScope({ ...draftScope })
+            setPage((p) => ({ ...p, pageNo: 1 }))
+          },
+          onReset: () => {
+            setDraftScope({ ...emptyTianshuScope })
+            setScope({ ...emptyTianshuScope })
+            setPage((p) => ({ pageNo: 1, pageSize: p.pageSize }))
+          },
+        }}
+        actions={
           <Space wrap>
-            <TianshuScopeFilter value={draftScope} onChange={setDraftScope} />
-            <Button
-              type="primary"
-              onClick={() => {
-                setScope({ ...draftScope })
-                setPage((p) => ({ ...p, pageNo: 1 }))
-              }}
-            >
-              查询
-            </Button>
-            <Button
-              onClick={() => {
-                setDraftScope({ ...emptyTianshuScope })
-                setScope({ ...emptyTianshuScope })
-                setPage({ pageNo: 1, pageSize: 10 })
-              }}
-            >
-              重置
-            </Button>
-          </Space>
-        }
-        toolbar={
-          <Space>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
               新建动态配置
             </Button>
@@ -305,29 +338,12 @@ export function ConfigsPage() {
             </Button>
           </Space>
         }
-        pageState={{ loading: false, error: undefined, empty: false }}
-        table={
-          <>
-            {configsQuery.error && (
-              <Alert
-                type="error"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title="加载动态配置失败"
-                description={configsQuery.error.message}
-              />
-            )}
-            <Table
-              size="small"
-              rowKey="id"
-              loading={configsQuery.isLoading}
-              columns={columns}
-              dataSource={configsQuery.data?.records ?? []}
-              scroll={{ x: 'max-content' }}
-              pagination={false}
-            />
-          </>
-        }
+        pageState={{
+          loading: configsQuery.isLoading,
+          error: configsQuery.error ?? null,
+          empty: false,
+          onRetry: () => void configsQuery.refetch(),
+        }}
         pagination={{
           mode: 'page',
           current: configsQuery.data?.page.pageNo ?? page.pageNo,
@@ -335,8 +351,21 @@ export function ConfigsPage() {
           total: configsQuery.data?.page.total ?? 0,
           showSizeChanger: true,
           pageSizeOptions: [10, 20, 50],
-          onChange: (pageNo, pageSize) => setPage({ pageNo, pageSize }),
+          onChange: (pageNo, pageSize) =>
+            setPage((prev) => ({
+              pageNo: pageSize !== prev.pageSize ? 1 : pageNo,
+              pageSize,
+            })),
         }}
+        table={
+          <WorkspaceTable<TianshuConfigItem>
+            rowKey="id"
+            loading={configsQuery.isLoading}
+            locale={{ emptyText: '暂无动态配置资源' }}
+            columns={columns}
+            dataSource={configsQuery.data?.records ?? []}
+          />
+        }
       />
 
       <Modal
@@ -365,12 +394,7 @@ export function ConfigsPage() {
             <Form.Item name="format" label="格式" rules={[{ required: true }]}>
               <Select
                 style={{ width: 120 }}
-                options={[
-                  { label: 'YAML', value: 'YAML' },
-                  { label: 'JSON', value: 'JSON' },
-                  { label: 'PROPERTIES', value: 'PROPERTIES' },
-                  { label: 'TEXT', value: 'TEXT' },
-                ]}
+                options={[...FORMAT_FILTER_OPTIONS]}
               />
             </Form.Item>
           </Space>

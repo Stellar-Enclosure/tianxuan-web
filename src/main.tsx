@@ -47,7 +47,15 @@ const mount = (): void => {
       <I18nProvider>
         <AdminThemeProvider>
           <ConfigProvider locale={zhCN}>
-            <AntdApp>
+            <AntdApp
+              style={{
+                height: '100%',
+                minHeight: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+              }}
+            >
               <QueryClientProvider client={queryClient}>
                 <App />
               </QueryClientProvider>

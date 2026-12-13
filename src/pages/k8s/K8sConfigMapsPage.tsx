@@ -1,28 +1,24 @@
 import { EyeOutlined, LockOutlined, ReloadOutlined } from '@ant-design/icons'
-import { WorkspaceList, useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
-import { useQuery } from '@tanstack/react-query'
 import {
-  Alert,
-  Button,
-  Collapse,
-  Drawer,
-  Input,
-  Select,
-  Space,
-  Spin,
-  Table,
-  Tag,
-  Typography,
-} from 'antd'
-import type { ColumnsType } from 'antd/es/table'
-import { useState } from 'react'
+  WorkspaceEllipsisText,
+  WorkspaceList,
+  WorkspaceOverflowTags,
+  WorkspaceTable,
+  type WorkspaceTableColumn,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { useQuery } from '@tanstack/react-query'
+import { Collapse, Button, Drawer, Input, Select, Space, Spin, Tag, Typography } from 'antd'
+import { useMemo, useState } from 'react'
 import { k8sApi, type K8sConfigMapSnapshot } from '../../api/k8sApi'
 import { formatBytes, formatLocalTime } from '../../lib/format'
 
 export function K8sConfigMapsPage() {
-  const { embedded } = useEmbeddedWorkbench()
+  const [draftNamespace, setDraftNamespace] = useState<string>('ziwei-test')
+  const [draftKeyword, setDraftKeyword] = useState<string>('')
   const [namespace, setNamespace] = useState<string>('ziwei-test')
   const [keyword, setKeyword] = useState<string>('')
+  const [pageNo, setPageNo] = useState<number>(1)
+  const [pageSize, setPageSize] = useState<number>(20)
   const [selected, setSelected] = useState<{ namespace: string; name: string } | null>(null)
 
   const nsQuery = useQuery({
@@ -43,100 +39,174 @@ export function K8sConfigMapsPage() {
       k8sApi.getConfigMapDetail(selected!.namespace, selected!.name, signal),
   })
 
-  const columns: ColumnsType<K8sConfigMapSnapshot> = [
-    {
-      title: 'ConfigMap 名称',
-      dataIndex: 'name',
-      key: 'name',
-      render: (name: string, r) => (
-        <Space>
-          <Typography.Text strong code>
-            {name}
-          </Typography.Text>
-          {r.immutable && <Tag icon={<LockOutlined />}>不可变</Tag>}
-        </Space>
-      ),
-    },
-    {
-      title: '命名空间',
-      dataIndex: 'namespace',
-      key: 'namespace',
-      width: 130,
-      render: (ns: string) => <Tag color="geekblue">{ns}</Tag>,
-    },
-    {
-      title: '数据键 (Data Keys)',
-      dataIndex: 'dataKeys',
-      key: 'dataKeys',
-      render: (keys: string[]) =>
-        (keys?.length ?? 0) === 0 ? (
-          <Typography.Text type="secondary">（空）</Typography.Text>
-        ) : (
-          <Space wrap size={4}>
-            {keys.slice(0, 6).map((k) => (
-              <Tag key={k}>{k}</Tag>
-            ))}
-            {keys.length > 6 && <Tag>+{keys.length - 6}</Tag>}
+  const managedNamespaces = useMemo(
+    () => nsQuery.data ?? ['ziwei-test', 'data-test'],
+    [nsQuery.data],
+  )
+  const namespaceFilterOptions = useMemo(
+    () => managedNamespaces.map((ns) => ({ label: ns, value: ns })),
+    [managedNamespaces],
+  )
+
+  const allRows = useMemo(() => cmListQuery.data ?? [], [cmListQuery.data])
+  const pagedRows = useMemo(() => {
+    const start = (pageNo - 1) * pageSize
+    return allRows.slice(start, start + pageSize)
+  }, [allRows, pageNo, pageSize])
+
+  const columns = useMemo<WorkspaceTableColumn<K8sConfigMapSnapshot>[]>(
+    () => [
+      {
+        title: 'ConfigMap 名称',
+        dataIndex: 'name',
+        key: 'name',
+        fieldType: 'text',
+        width: 260,
+        render: (name: string, r) => (
+          <Space size={6}>
+            <WorkspaceEllipsisText value={name} code strong />
+            {r.immutable && (
+              <Tag icon={<LockOutlined />} style={{ margin: 0 }}>
+                不可变
+              </Tag>
+            )}
           </Space>
         ),
-    },
-    {
-      title: '总大小',
-      dataIndex: 'dataSizeBytes',
-      key: 'dataSizeBytes',
-      width: 110,
-      render: (b: number) => formatBytes(b),
-    },
-    {
-      title: '创建时间',
-      dataIndex: 'createdAt',
-      key: 'createdAt',
-      width: 170,
-      render: (v: string) => formatLocalTime(v),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 110,
-      render: (_, r) => (
-        <Button
-          size="small"
-          icon={<EyeOutlined />}
-          onClick={() => setSelected({ namespace: r.namespace, name: r.name })}
-        >
-          只读预览
-        </Button>
-      ),
-    },
-  ]
+      },
+      {
+        title: '命名空间',
+        dataIndex: 'namespace',
+        key: 'namespace',
+        fieldType: 'enum',
+        filterOptions: namespaceFilterOptions,
+        width: 135,
+        render: (ns: string) => (
+          <Tag color="geekblue" style={{ margin: 0 }}>
+            {ns}
+          </Tag>
+        ),
+      },
+      {
+        title: '数据键 (Data Keys)',
+        dataIndex: 'dataKeys',
+        key: 'dataKeys',
+        fieldType: 'text',
+        width: 280,
+        filterValue: (r) => (r.dataKeys ?? []).join(','),
+        sortValue: (r) => r.dataKeys?.length ?? 0,
+        render: (keys: string[]) => (
+          <WorkspaceOverflowTags
+            items={(keys ?? []).map((k) => ({ key: k, label: k }))}
+            maxVisible={3}
+            emptyText="（空）"
+            popoverTitle="全部 Data Keys"
+          />
+        ),
+      },
+      {
+        title: '总大小',
+        dataIndex: 'dataSizeBytes',
+        key: 'dataSizeBytes',
+        fieldType: 'number',
+        align: 'right',
+        width: 115,
+        mono: true,
+        render: (b: number) => formatBytes(b),
+      },
+      {
+        title: '创建时间',
+        dataIndex: 'createdAt',
+        key: 'createdAt',
+        fieldType: 'datetime',
+        width: 175,
+        render: (v: string) => <WorkspaceEllipsisText value={formatLocalTime(v)} mono />,
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        isAction: true,
+        width: 115,
+        render: (_, r) => (
+          <Button
+            size="small"
+            icon={<EyeOutlined />}
+            onClick={() => setSelected({ namespace: r.namespace, name: r.name })}
+          >
+            只读预览
+          </Button>
+        ),
+      },
+    ],
+    [namespaceFilterOptions],
+  )
 
   const detailData = cmDetailQuery.data?.data ?? {}
 
   return (
-    <div style={{ padding: embedded ? 0 : 16 }}>
+    <div
+      style={{
+        flex: '1 1 0%',
+        height: '100%',
+        minHeight: 0,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
       <WorkspaceList
         ariaLabel="Kubernetes ConfigMap 只读字典"
-        filters={
-          <Space wrap>
+        preserveTableOnEmpty
+        search={{
+          items: [
             <Select
-              style={{ width: 170 }}
-              value={namespace}
-              onChange={setNamespace}
+              key="namespace"
+              style={{ width: '100%' }}
+              value={draftNamespace}
+              onChange={(v) => {
+                setDraftNamespace(v)
+                setNamespace(v)
+                setPageNo(1)
+              }}
               options={[
                 { label: '全部受管命名空间', value: 'ALL' },
-                ...(nsQuery.data ?? ['ziwei-test', 'data-test']).map((ns) => ({
+                ...managedNamespaces.map((ns) => ({
                   label: `命名空间: ${ns}`,
                   value: ns,
                 })),
               ]}
-            />
-            <Input.Search
+            />,
+            <Input
+              key="keyword"
               allowClear
-              style={{ width: 260 }}
               placeholder="搜索 ConfigMap 名或 Key 名..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-            />
+              value={draftKeyword}
+              onChange={(e) => {
+                const v = e.target.value
+                setDraftKeyword(v)
+                if (!v) {
+                  setKeyword('')
+                  setPageNo(1)
+                }
+              }}
+            />,
+          ],
+          loading: cmListQuery.isFetching,
+          onSearch: () => {
+            setNamespace(draftNamespace)
+            setKeyword(draftKeyword.trim())
+            setPageNo(1)
+          },
+          onReset: () => {
+            setDraftNamespace('ziwei-test')
+            setDraftKeyword('')
+            setNamespace('ziwei-test')
+            setKeyword('')
+            setPageNo(1)
+          },
+        }}
+        actions={
+          <Space wrap>
             <Button
               icon={<ReloadOutlined />}
               loading={cmListQuery.isFetching}
@@ -146,22 +216,40 @@ export function K8sConfigMapsPage() {
             </Button>
           </Space>
         }
-        toolbar={
-          <Alert
-            type="info"
-            showIcon
-            title="安全基线说明：本面板仅授予 ConfigMap 只读预览权限，Kubernetes Secrets 已在 RBAC 与客户端层双重物理隔离。"
-          />
+        footer={
+          <span>
+            共 <strong>{allRows.length.toLocaleString('zh-CN')}</strong> 项 · ConfigMap 只读预览（Secrets 已物理隔离）
+          </span>
         }
-        pageState={{ loading: false, error: undefined, empty: false }}
+        pageState={{
+          loading: cmListQuery.isLoading,
+          error: cmListQuery.error ?? null,
+          empty: false,
+          onRetry: () => void cmListQuery.refetch(),
+        }}
+        pagination={{
+          mode: 'page',
+          current: pageNo,
+          pageSize,
+          total: allRows.length,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50],
+          onChange: (nextPage, nextSize) => {
+            if (nextSize !== pageSize) {
+              setPageSize(nextSize)
+              setPageNo(1)
+            } else {
+              setPageNo(nextPage)
+            }
+          },
+        }}
         table={
-          <Table
-            size="small"
+          <WorkspaceTable<K8sConfigMapSnapshot>
             rowKey={(r) => `${r.namespace}:${r.name}`}
             loading={cmListQuery.isLoading}
+            locale={{ emptyText: '暂无 ConfigMap 记录' }}
             columns={columns}
-            dataSource={cmListQuery.data ?? []}
-            pagination={{ pageSize: 15, showSizeChanger: true }}
+            dataSource={pagedRows}
           />
         }
       />
