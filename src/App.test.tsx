@@ -1,0 +1,225 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { App as AntdApp } from 'antd'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import { TIANQUAN_TOKEN_KEY } from './auth/tianxuanAuth'
+import { buildTianxuanCatalogPages } from './workbench/routes'
+
+type WujieWindow = Window & {
+  $wujie?: {
+    props?: {
+      embedded?: boolean
+      workbenchHost?: {
+        attach: (port: {
+          version: string
+          present: (presentation: unknown) => Promise<{ ok: boolean; code?: string }>
+          checkLeave: (check: unknown) => Promise<{ ok: boolean }>
+        }) => { ok: boolean }
+        reportCatalog: (update: {
+          catalogRevision: number
+          status: string
+          pages: readonly { pattern: string }[]
+        }) => { ok: boolean }
+        requestNavigation: (request: unknown) => { ok: boolean }
+      }
+    }
+  }
+}
+
+const jsonResponse = (body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
+
+describe('Tianxuan App & Portal workbench-1 integration', () => {
+  beforeEach(() => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }))
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    localStorage.clear()
+    delete (window as WujieWindow).$wujie
+  })
+
+  it('exposes K8s console pages only to Control tenant system administrators', () => {
+    const adminPages = buildTianxuanCatalogPages(true)
+    const normalTenantPages = buildTianxuanCatalogPages(false)
+
+    expect(adminPages.some((p) => p.pattern === '/k8s/services')).toBe(true)
+    expect(adminPages.some((p) => p.pattern === '/k8s/workloads')).toBe(true)
+    expect(adminPages.some((p) => p.pattern === '/configs')).toBe(true)
+
+    expect(normalTenantPages.some((p) => p.pattern === '/k8s/services')).toBe(false)
+    expect(normalTenantPages.some((p) => p.pattern === '/dashboard')).toBe(true)
+    expect(normalTenantPages.some((p) => p.pattern === '/configs')).toBe(true)
+  })
+
+  it('attaches workbench-1 bridge, publishes full catalog for control superAdmin, and renders dual-engine dashboard', async () => {
+    localStorage.setItem(TIANQUAN_TOKEN_KEY, 'test-control-admin-token')
+
+    let attachedPort: {
+      version: string
+      present: (presentation: unknown) => Promise<{ ok: boolean; code?: string }>
+    } | null = null
+    const reportCatalog = vi.fn<
+      (update: {
+        catalogRevision: number
+        status: string
+        pages: readonly { pattern: string }[]
+      }) => { ok: boolean }
+    >(() => ({ ok: true }))
+
+    ;(window as WujieWindow).$wujie = {
+      props: {
+        embedded: true,
+        workbenchHost: {
+          attach: (port) => {
+            attachedPort = port
+            return { ok: true }
+          },
+          reportCatalog,
+          requestNavigation: vi.fn(() => ({ ok: true })),
+        },
+      },
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input) => {
+        const url = String(input)
+        if (url.includes('/me/permissions')) {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                tenantId: 1,
+                tenantCode: 'control',
+                superAdmin: true,
+                username: 'stellar-tester',
+                realName: '系统管理员',
+                subscribedApps: ['tianxuan'],
+              },
+            }),
+          )
+        }
+        if (url.includes('/dtp/overview')) {
+          return Promise.resolve(
+            jsonResponse({
+              observedAt: '2026-12-13T01:00:00Z',
+              totalApps: 3,
+              totalInstances: 4,
+              totalExecutors: 8,
+              platformExecutors: 6,
+              virtualExecutors: 2,
+              resizableExecutors: 8,
+              totalActiveThreads: 5,
+              totalPoolSize: 24,
+              totalCoreThreads: 16,
+              totalMaxThreads: 64,
+              totalQueuedTasks: 0,
+              totalCompletedTasks: 1280,
+              totalRejectedTasks: 0,
+              totalFailedTasks: 0,
+              appSummaries: [],
+              hotExecutors: [],
+              recentAudits: [],
+            }),
+          )
+        }
+        if (url.includes('/k8s/overview')) {
+          return Promise.resolve(
+            jsonResponse({
+              connected: true,
+              clusterId: 'pveprod',
+              managedNamespaces: ['ziwei-test', 'data-test'],
+              selectedNamespace: 'ALL',
+              observedAt: '2026-12-13T01:00:00Z',
+              totalDeployments: 18,
+              readyDeployments: 18,
+              totalStatefulSets: 3,
+              readyStatefulSets: 3,
+              totalJobs: 1,
+              totalCronJobs: 1,
+              totalPods: 28,
+              runningReadyPods: 28,
+              runningNotReadyPods: 0,
+              pendingPods: 0,
+              failedPods: 0,
+              succeededPods: 0,
+              totalRestarts: 1,
+              totalServices: 22,
+              healthyServices: 22,
+              degradedServices: 0,
+              totalEndpoints: 28,
+              readyEndpoints: 28,
+              totalConfigMaps: 15,
+              warningEventCount: 0,
+              normalEventCount: 12,
+              cpuRequestMillis: 2400,
+              cpuLimitMillis: 9600,
+              memoryRequestBytes: 6442450944,
+              memoryLimitBytes: 12884901888,
+              namespaceBreakdown: [],
+              anomalies: [],
+            }),
+          )
+        }
+        return Promise.resolve(jsonResponse([]))
+      }),
+    )
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <AntdApp>
+        <QueryClientProvider client={queryClient}>
+          <App />
+        </QueryClientProvider>
+      </AntdApp>,
+    )
+
+    await waitFor(() => {
+      expect(attachedPort?.version).toBe('workbench-1')
+      expect(reportCatalog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'ready',
+        }),
+      )
+    })
+
+    const latestCatalog = reportCatalog.mock.calls.at(-1)?.[0] as
+      | { pages: readonly { pattern: string }[] }
+      | undefined
+    expect(latestCatalog?.pages.some((p) => p.pattern === '/dashboard')).toBe(true)
+    expect(latestCatalog?.pages.some((p) => p.pattern === '/k8s/services')).toBe(true)
+    expect(latestCatalog?.pages.some((p) => p.pattern === '/configs')).toBe(true)
+
+    await act(async () => {
+      const res = await attachedPort!.present({
+        mode: 'show',
+        navigationId: 1,
+        tabKey: '["tianxuan","tianxuan.page.dashboard"]',
+        target: { path: '/dashboard', search: '' },
+        signal: new AbortController().signal,
+      })
+      expect(res).toEqual({ ok: true })
+    })
+
+    expect(
+      await screen.findByText('天璇 · 云原生运行态与线程池综合报表'),
+    ).toBeInTheDocument()
+  })
+})

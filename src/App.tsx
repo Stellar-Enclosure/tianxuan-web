@@ -1,15 +1,59 @@
-import { useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { Button, ConfigProvider, Result, Spin } from 'antd'
-import zhCN from 'antd/locale/zh_CN'
+import {
+  EmbeddedWorkbench,
+  useEmbeddedWorkbench,
+  type AppCatalogStatus,
+  type BridgeResult,
+  type Presentation,
+  type RouteTarget,
+  type WorkbenchHost,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { Button, Result, Spin } from 'antd'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  createBrowserRouter,
+  createMemoryRouter,
+  Navigate,
+  RouterProvider,
+  useNavigate,
+  useParams,
+} from 'react-router-dom'
+import { AuthProvider, useAuth } from './auth/AuthContext'
 import {
   getOAuthClient,
   LOGIN_CALLBACK,
   POPUP_CALLBACK,
   relayPopupCallback,
-  restoreAuthSession,
 } from './auth/tianxuanAuth'
+import { TianxuanLayout } from './layouts/TianxuanLayout'
+import { DashboardPage } from './pages/DashboardPage'
 import { DtpWorkbenchPage } from './pages/DtpWorkbenchPage'
+import { CachePage } from './pages/config/CachePage'
+import { ConfigsPage } from './pages/config/ConfigsPage'
+import { InstancesPage } from './pages/config/InstancesPage'
+import { OperationLogsPage } from './pages/config/OperationLogsPage'
+import { PublishTasksPage } from './pages/config/PublishTasksPage'
+import { K8sConfigMapsPage } from './pages/k8s/K8sConfigMapsPage'
+import { K8sEventsPage } from './pages/k8s/K8sEventsPage'
+import { K8sPodsPage } from './pages/k8s/K8sPodsPage'
+import { K8sServicesPage } from './pages/k8s/K8sServicesPage'
+import { K8sWorkloadsPage } from './pages/k8s/K8sWorkloadsPage'
+import {
+  buildTianxuanCatalogPages,
+  canAccessTianxuanRoute,
+  matchTianxuanRoute,
+} from './workbench/routes'
+
+interface WujieRuntimeWindow extends Window {
+  $wujie?: {
+    props?: {
+      embedded?: boolean
+      workbenchHost?: WorkbenchHost
+    }
+  }
+}
+
+const configuredBase: string = import.meta.env.VITE_BASE_PATH ?? import.meta.env.BASE_URL ?? '/'
+const basePath = configuredBase === '/' ? '/' : configuredBase.replace(/\/?$/, '/')
 
 function OidcCallbackPage() {
   const navigate = useNavigate()
@@ -18,16 +62,18 @@ function OidcCallbackPage() {
   useEffect(() => {
     const client = getOAuthClient()
     if (!client) {
-      navigate('/', { replace: true })
+      void navigate('/dashboard', { replace: true })
       return
     }
     client
       .completeRedirect(window.location.href)
       .then((res) => {
         client.enableSilentRenewal()
-        navigate(res.returnTo || '/', { replace: true })
+        void navigate(res.returnTo || '/dashboard', { replace: true })
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'OIDC 回调处理失败'))
+      .catch((err: unknown) =>
+        setError(err instanceof Error ? err.message : 'OIDC 回调处理失败'),
+      )
   }, [navigate])
 
   if (error) {
@@ -37,7 +83,7 @@ function OidcCallbackPage() {
         title="登录回调失败"
         subTitle={error}
         extra={
-          <Button type="primary" onClick={() => navigate('/', { replace: true })}>
+          <Button type="primary" onClick={() => void navigate('/dashboard', { replace: true })}>
             返回工作台
           </Button>
         }
@@ -63,77 +109,320 @@ function OidcPopupPage() {
   )
 }
 
-function ProtectedWorkbench() {
-  const [state, setState] = useState<'checking' | 'ready' | 'unauthenticated'>(() =>
-    getOAuthClient() ? 'checking' : 'ready',
-  )
-  const [loginError, setLoginError] = useState<string>('')
-
-  useEffect(() => {
-    const client = getOAuthClient()
-    if (!client) return
-    let active = true
-    restoreAuthSession().then((session) => {
-      if (active) setState(session ? 'ready' : 'unauthenticated')
-    })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const handleLogin = async () => {
-    const client = getOAuthClient()
-    if (!client) return
-    try {
-      setLoginError('')
-      await client.login('/')
-    } catch (err) {
-      setLoginError(err instanceof Error ? err.message : '无法发起统一身份登录')
-    }
-  }
-
-  if (state === 'checking') {
+function RequireTianxuanAuth({ children }: { children: ReactNode }) {
+  const { loading, authorized, error, login } = useAuth()
+  if (loading) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>
-        <Spin tip="正在加载天璇工作台..." />
+        <Spin tip="正在加载天璇云原生运行治理工作台..." />
       </div>
     )
   }
-
-  if (state === 'unauthenticated') {
+  if (!authorized) {
     return (
       <Result
         status="info"
-        title="天璇 · 动态线程池与运行治理"
-        subTitle={loginError || '请使用星垣统一身份账号登录以查看和管理动态线程池。'}
+        title="天璇 · 云原生运行治理中心"
+        subTitle={error || '请使用星垣统一工作台身份账号登录以访问 Kubernetes 运行面板、动态线程池与配置治理。'}
         extra={
-          <Button type="primary" size="large" onClick={() => void handleLogin()}>
-            使用统一身份登录
+          <Button type="primary" size="large" onClick={() => void login()}>
+            前往星垣工作台登录
           </Button>
         }
       />
     )
   }
+  return <>{children}</>
+}
 
-  return <DtpWorkbenchPage />
+function RequireK8sControlAdmin({ children }: { children: ReactNode }) {
+  const { canAccessK8s } = useAuth()
+  if (!canAccessK8s) {
+    return (
+      <Result
+        status="403"
+        title="无权访问 Kubernetes 集群控制面板"
+        subTitle="Kubernetes 预置服务与集群运行面板仅限平台治理中心 (control) 系统管理员或系统运维人员查看。"
+      />
+    )
+  }
+  return <>{children}</>
+}
+
+const businessChildren = [
+  { path: 'dashboard', element: <DashboardPage /> },
+  {
+    path: 'k8s/workloads',
+    element: (
+      <RequireK8sControlAdmin>
+        <K8sWorkloadsPage />
+      </RequireK8sControlAdmin>
+    ),
+  },
+  {
+    path: 'k8s/services',
+    element: (
+      <RequireK8sControlAdmin>
+        <K8sServicesPage />
+      </RequireK8sControlAdmin>
+    ),
+  },
+  {
+    path: 'k8s/pods',
+    element: (
+      <RequireK8sControlAdmin>
+        <K8sPodsPage />
+      </RequireK8sControlAdmin>
+    ),
+  },
+  {
+    path: 'k8s/events',
+    element: (
+      <RequireK8sControlAdmin>
+        <K8sEventsPage />
+      </RequireK8sControlAdmin>
+    ),
+  },
+  {
+    path: 'k8s/configmaps',
+    element: (
+      <RequireK8sControlAdmin>
+        <K8sConfigMapsPage />
+      </RequireK8sControlAdmin>
+    ),
+  },
+  { path: 'dtp/executors', element: <DtpWorkbenchPage /> },
+  { path: 'configs', element: <ConfigsPage /> },
+  { path: 'publish-tasks', element: <PublishTasksPage /> },
+  { path: 'instances', element: <InstancesPage /> },
+  { path: 'cache', element: <CachePage /> },
+  { path: 'operation-logs', element: <OperationLogsPage /> },
+]
+
+const standaloneRoutes = [
+  { path: LOGIN_CALLBACK, element: <OidcCallbackPage /> },
+  { path: POPUP_CALLBACK, element: <OidcPopupPage /> },
+  {
+    path: '/',
+    element: (
+      <AuthProvider>
+        <RequireTianxuanAuth>
+          <TianxuanLayout />
+        </RequireTianxuanAuth>
+      </AuthProvider>
+    ),
+    children: [
+      { index: true, element: <Navigate to="/dashboard" replace /> },
+      { path: 'workbench', element: <Navigate to="/dashboard" replace /> },
+      { path: 'registry', element: <Navigate to="/k8s/services" replace /> },
+      ...businessChildren,
+      { path: '*', element: <Navigate to="/dashboard" replace /> },
+    ],
+  },
+]
+
+type NavigationRequestFn = (
+  mode: 'push' | 'replace',
+  target: { readonly path: string; readonly search?: string },
+) => BridgeResult
+
+function WorkbenchNavigationSync({
+  requestNavRef,
+}: {
+  requestNavRef: { current: NavigationRequestFn | null }
+}) {
+  const { requestNavigation } = useEmbeddedWorkbench()
+  useEffect(() => {
+    requestNavRef.current = requestNavigation
+    return () => {
+      if (requestNavRef.current === requestNavigation) {
+        requestNavRef.current = null
+      }
+    }
+  }, [requestNavRef, requestNavigation])
+  return null
+}
+
+function TianxuanWorkbenchBridge({
+  workbenchHost,
+  onPresent,
+  requestNavRef,
+  children,
+}: {
+  workbenchHost: WorkbenchHost
+  onPresent: (
+    presentation: Presentation,
+    authorized: boolean,
+    canAccessK8s: boolean,
+  ) => Promise<BridgeResult> | BridgeResult
+  requestNavRef: { current: NavigationRequestFn | null }
+  children: ReactNode
+}) {
+  const { loading, authorized, error, canAccessK8s } = useAuth()
+
+  const status: AppCatalogStatus = loading
+    ? 'authorizing'
+    : error
+      ? 'failed'
+      : authorized
+        ? 'ready'
+        : 'denied'
+
+  const pages = useMemo(() => {
+    if (status !== 'ready') return []
+    return buildTianxuanCatalogPages(canAccessK8s)
+  }, [canAccessK8s, status])
+
+  const handlePresent = useCallback(
+    (presentation: Presentation) => onPresent(presentation, authorized, canAccessK8s),
+    [authorized, canAccessK8s, onPresent],
+  )
+
+  return (
+    <EmbeddedWorkbench
+      host={workbenchHost}
+      status={status}
+      pages={pages}
+      onPresent={handlePresent}
+    >
+      <WorkbenchNavigationSync requestNavRef={requestNavRef} />
+      {children}
+    </EmbeddedWorkbench>
+  )
 }
 
 export function App() {
-  const rawBase = import.meta.env.BASE_URL || '/'
-  const basename = rawBase === '/' ? '/' : rawBase.replace(/\/$/, '')
+  const [router, setRouter] = useState<
+    ReturnType<typeof createBrowserRouter> | ReturnType<typeof createMemoryRouter> | null
+  >(null)
+  const isHostNavigationRef = useRef(false)
+  const lastHostUrlRef = useRef('/__workbench/idle')
+  const requestNavRef = useRef<NavigationRequestFn | null>(null)
 
-  return (
-    <ConfigProvider locale={zhCN}>
-      <BrowserRouter basename={basename}>
-        <Routes>
-          <Route path={LOGIN_CALLBACK} element={<OidcCallbackPage />} />
-          <Route path={POPUP_CALLBACK} element={<OidcPopupPage />} />
-          <Route path="/" element={<ProtectedWorkbench />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </ConfigProvider>
-  )
+  useEffect(() => {
+    let currentRouter:
+      | ReturnType<typeof createBrowserRouter>
+      | ReturnType<typeof createMemoryRouter>
+      | undefined
+    let unsubscribe: (() => void) | undefined
+    let active = true
+
+    queueMicrotask(() => {
+      if (!active) return
+      const workbenchHost = (window as WujieRuntimeWindow).$wujie?.props?.workbenchHost
+      if (!workbenchHost) {
+        currentRouter = createBrowserRouter(standaloneRoutes, {
+          basename: basePath === '/' ? '/' : basePath.replace(/\/$/, ''),
+        })
+        setRouter(currentRouter)
+        return
+      }
+
+      const navigateFromHost = async (nextUrl: string) => {
+        if (!currentRouter) return
+        lastHostUrlRef.current = nextUrl
+        isHostNavigationRef.current = true
+        try {
+          await currentRouter.navigate(nextUrl, { replace: true })
+        } finally {
+          isHostNavigationRef.current = false
+        }
+      }
+
+      const memRouter = createMemoryRouter(
+        [
+          { path: LOGIN_CALLBACK, element: <OidcCallbackPage /> },
+          { path: POPUP_CALLBACK, element: <OidcPopupPage /> },
+          {
+            path: '/',
+            element: (
+              <AuthProvider>
+                <TianxuanWorkbenchBridge
+                  workbenchHost={workbenchHost}
+                  requestNavRef={requestNavRef}
+                  onPresent={async (presentation, authorized, canAccessK8s): Promise<BridgeResult> => {
+                    if (presentation.signal.aborted) {
+                      return { ok: false, code: 'SUPERSEDED' }
+                    }
+                    if (presentation.mode === 'suspend') {
+                      return { ok: true }
+                    }
+                    if (presentation.mode === 'close') {
+                      const currentPath =
+                        currentRouter?.state.location.pathname ?? '/__workbench/idle'
+                      if (currentPath !== '/__workbench/idle') {
+                        const matchedCurrent = matchTianxuanRoute(currentPath)
+                        if (
+                          matchedCurrent &&
+                          presentation.tabKey.includes(matchedCurrent.pageId)
+                        ) {
+                          await navigateFromHost('/__workbench/idle')
+                        }
+                      }
+                      return { ok: true }
+                    }
+                    const rawTarget = presentation.target.path
+                    const targetPath =
+                      rawTarget === '/' || rawTarget === '/workbench'
+                        ? '/dashboard'
+                        : rawTarget === '/registry'
+                          ? '/k8s/services'
+                          : rawTarget
+                    const matched = matchTianxuanRoute(targetPath)
+                    if (!matched) {
+                      return { ok: false, code: 'NOT_FOUND' }
+                    }
+                    if (!authorized || !canAccessTianxuanRoute(matched, canAccessK8s)) {
+                      return { ok: false, code: 'DENIED' }
+                    }
+                    await navigateFromHost(`${targetPath}${presentation.target.search}`)
+                    return { ok: true }
+                  }}
+                >
+                  <RequireTianxuanAuth>
+                    <TianxuanLayout />
+                  </RequireTianxuanAuth>
+                </TianxuanWorkbenchBridge>
+              </AuthProvider>
+            ),
+            children: [
+              { path: '__workbench/idle', element: null },
+              ...businessChildren,
+            ],
+          },
+        ],
+        { initialEntries: ['/__workbench/idle'] },
+      )
+
+      unsubscribe = memRouter.subscribe((state) => {
+        if (isHostNavigationRef.current) return
+        if (state.location.pathname === '/__workbench/idle') return
+        if (!matchTianxuanRoute(state.location.pathname)) return
+        const mode = state.historyAction === 'REPLACE' ? 'replace' : 'push'
+        const target: RouteTarget = {
+          path: state.location.pathname,
+          search: state.location.search,
+        }
+        isHostNavigationRef.current = true
+        void memRouter.navigate(lastHostUrlRef.current, { replace: true }).finally(() => {
+          isHostNavigationRef.current = false
+          requestNavRef.current?.(mode, target)
+        })
+      })
+
+      currentRouter = memRouter
+      setRouter(memRouter)
+    })
+
+    return () => {
+      active = false
+      unsubscribe?.()
+      currentRouter?.dispose()
+    }
+  }, [])
+
+  if (!router) return null
+  return <RouterProvider router={router} />
 }
 
 export default App

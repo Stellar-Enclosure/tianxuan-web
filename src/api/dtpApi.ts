@@ -1,5 +1,5 @@
 import { readApiBaseUrl } from '../runtimeConfig'
-import { getOAuthClient } from '../auth/tianxuanAuth'
+import { buildAuthHeaders, getOAuthClient } from '../auth/tianxuanAuth'
 
 export interface DtpExecutorSnapshot {
   appName: string
@@ -30,6 +30,58 @@ export interface DtpExecutorSnapshot {
   failedTasks?: number | null
   rejectedTasks?: number | null
   reportTime?: string | null
+}
+
+export interface DtpAppReportItem {
+  appName: string
+  instanceCount: number
+  executorCount: number
+  virtualExecutorCount: number
+  activeThreads: number
+  poolSize: number
+  queuedTasks: number
+  completedTasks: number
+  rejectedTasks: number
+  failedTasks: number
+  maxThreadUtilizationPercent: number
+  maxQueueUtilizationPercent: number
+}
+
+export interface DtpHotExecutorItem {
+  appName: string
+  instanceId: string
+  executorName: string
+  executorKind: string
+  virtual: boolean
+  activeCount: number
+  maxCapacity: number
+  threadUtilizationPercent: number
+  queueSize: number
+  queueCapacity: number
+  queueUtilizationPercent: number
+  rejectedTasks: number
+  failedTasks: number
+}
+
+export interface DtpOverviewReport {
+  observedAt: string
+  totalApps: number
+  totalInstances: number
+  totalExecutors: number
+  platformExecutors: number
+  virtualExecutors: number
+  resizableExecutors: number
+  totalActiveThreads: number
+  totalPoolSize: number
+  totalCoreThreads: number
+  totalMaxThreads: number
+  totalQueuedTasks: number
+  totalCompletedTasks: number
+  totalRejectedTasks: number
+  totalFailedTasks: number
+  appSummaries: DtpAppReportItem[]
+  hotExecutors: DtpHotExecutorItem[]
+  recentAudits: DtpAuditRecord[]
 }
 
 export interface DtpMetricPoint {
@@ -115,28 +167,9 @@ export function unwrapApiPayload<T>(payload: unknown): T {
   return payload as T
 }
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+export async function tianxuanRequestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const base = readApiBaseUrl()
-  const client = getOAuthClient()
-  const authHeaders: Record<string, string> = {}
-  if (client) {
-    try {
-      const authority = client.authority()
-      if (authority.beforeRequest && init?.signal) {
-        await authority.beforeRequest(init.signal)
-      } else if (authority.beforeRequest) {
-        await authority.beforeRequest(new AbortController().signal)
-      }
-      if (client.identity()) {
-        const authHeader = authority.authorizationHeader()
-        if (authHeader) {
-          authHeaders.Authorization = authHeader
-        }
-      }
-    } catch {
-      // Allow fallback when tianxuan-service runs without mandatory bearer enforcement
-    }
-  }
+  const authHeaders = await buildAuthHeaders(init?.signal ?? undefined)
   const headers: Record<string, string> = {
     Accept: 'application/json',
     ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
@@ -144,24 +177,43 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   }
   let resp = await fetch(`${base}${path}`, {
     ...init,
+    credentials: 'same-origin',
     headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) },
   })
-  if (resp.status === 401 && client) {
+  const client = getOAuthClient()
+  if (resp.status === 401 && client && !authHeaders.Authorization?.startsWith('Bearer ')) {
     try {
       await client.authorizeSilently(undefined, init?.signal ?? undefined)
       const renewedHeader = client.authority().authorizationHeader()
       if (renewedHeader) {
         resp = await fetch(`${base}${path}`, {
           ...init,
-          headers: { ...headers, Authorization: renewedHeader, ...(init?.headers as Record<string, string> | undefined) },
+          credentials: 'same-origin',
+          headers: {
+            ...headers,
+            Authorization: renewedHeader,
+            ...(init?.headers as Record<string, string> | undefined),
+          },
         })
       }
     } catch {
-      // Fall through to standard HTTP error handling below.
+      // Fall through
     }
   }
   if (!resp.ok) {
     const text = await resp.text().catch(() => '')
+    try {
+      const parsed = text ? (JSON.parse(text) as { message?: string; code?: string }) : null
+      if (parsed?.message) {
+        throw new Error(parsed.message)
+      }
+    } catch (parseErr) {
+      if (parseErr instanceof Error && !text.startsWith('{')) {
+        // ignore non-json parse error
+      } else if (parseErr instanceof Error && parseErr.message !== text) {
+        throw parseErr
+      }
+    }
     throw new Error(`HTTP ${resp.status}${text ? `: ${text.slice(0, 200)}` : ''}`)
   }
   const raw = await resp.json()
@@ -169,13 +221,16 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const dtpApi = {
-  listApps: () => requestJson<string[]>('/api/v1/tianxuan/dtp/apps'),
+  getOverview: (signal?: AbortSignal) =>
+    tianxuanRequestJson<DtpOverviewReport>('/api/v1/tianxuan/dtp/overview', { signal }),
+
+  listApps: () => tianxuanRequestJson<string[]>('/api/v1/tianxuan/dtp/apps'),
 
   listInstances: (appName: string) =>
-    requestJson<string[]>(`/api/v1/tianxuan/dtp/apps/${encodeURIComponent(appName)}/instances`),
+    tianxuanRequestJson<string[]>(`/api/v1/tianxuan/dtp/apps/${encodeURIComponent(appName)}/instances`),
 
   listExecutors: (appName: string, instanceId: string) =>
-    requestJson<DtpExecutorSnapshot[]>(
+    tianxuanRequestJson<DtpExecutorSnapshot[]>(
       `/api/v1/tianxuan/dtp/apps/${encodeURIComponent(appName)}/instances/${encodeURIComponent(instanceId)}/executors`,
     ),
 
@@ -189,7 +244,7 @@ export const dtpApi = {
     if (params.range) qs.set('range', params.range)
     if (params.step) qs.set('step', params.step)
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
-    return requestJson<DtpMetricSeries[]>(
+    return tianxuanRequestJson<DtpMetricSeries[]>(
       `/api/v1/tianxuan/dtp/apps/${encodeURIComponent(appName)}/executors/${encodeURIComponent(executorName)}/metrics${suffix}`,
     )
   },
@@ -200,13 +255,13 @@ export const dtpApi = {
     executorName: string,
     body: ResizeExecutorRequest,
   ) =>
-    requestJson<DtpPublishOutcome>(
+    tianxuanRequestJson<DtpPublishOutcome>(
       `/api/v1/tianxuan/dtp/apps/${encodeURIComponent(appName)}/instances/${encodeURIComponent(instanceId)}/executors/${encodeURIComponent(executorName)}/resize`,
       { method: 'POST', body: JSON.stringify(body) },
     ),
 
   batchResizeExecutor: (appName: string, executorName: string, body: ResizeExecutorRequest) =>
-    requestJson<DtpPublishOutcome>(
+    tianxuanRequestJson<DtpPublishOutcome>(
       `/api/v1/tianxuan/dtp/apps/${encodeURIComponent(appName)}/executors/${encodeURIComponent(executorName)}/resize`,
       { method: 'POST', body: JSON.stringify(body) },
     ),
@@ -217,7 +272,7 @@ export const dtpApi = {
     executorName: string,
     body: UpdateVirtualLimitRequest,
   ) =>
-    requestJson<DtpPublishOutcome>(
+    tianxuanRequestJson<DtpPublishOutcome>(
       `/api/v1/tianxuan/dtp/apps/${encodeURIComponent(appName)}/instances/${encodeURIComponent(instanceId)}/executors/${encodeURIComponent(executorName)}/virtual-limit`,
       { method: 'POST', body: JSON.stringify(body) },
     ),
@@ -237,11 +292,11 @@ export const dtpApi = {
     if (params.operator) qs.set('operator', params.operator)
     qs.set('page', String(params.page ?? 1))
     qs.set('size', String(params.size ?? 20))
-    return requestJson<DtpAuditPage>(`/api/v1/tianxuan/dtp/audit-events?${qs.toString()}`)
+    return tianxuanRequestJson<DtpAuditPage>(`/api/v1/tianxuan/dtp/audit-events?${qs.toString()}`)
   },
 
   queryRedisEvents: (appName: string, date: string) => {
     const qs = new URLSearchParams({ appName, date })
-    return requestJson<DtpAuditRecord[]>(`/api/v1/tianxuan/dtp/redis-events?${qs.toString()}`)
+    return tianxuanRequestJson<DtpAuditRecord[]>(`/api/v1/tianxuan/dtp/redis-events?${qs.toString()}`)
   },
 }
