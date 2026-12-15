@@ -2,31 +2,42 @@ import {
   validateRelativeRoutePath,
   type AppPageDescriptor,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { OPS_PANELS } from './opsPanels'
 
 export interface TianxuanRouteDefinition {
   readonly pageId: string
   readonly pattern: string
   readonly label: string
   readonly labelEn: string
-  readonly groupKey: 'overview' | 'k8s' | 'dtp' | 'configuration'
-  readonly groupLabel: string
-  readonly groupLabelEn: string
+  readonly groupKey?: 'ops' | 'k8s' | 'dtp' | 'configuration'
+  readonly groupLabel?: string
+  readonly groupLabelEn?: string
   readonly requiresK8sAdmin?: boolean
   readonly queryKeys?: readonly string[]
 }
 
 export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
-  // 1. 运行总览报表
+  // 1. 最外层置顶：天璇运维与运行治理总览面板（工作台首页直出）
   {
     pageId: 'tianxuan.page.dashboard',
     pattern: '/dashboard',
-    label: '运行治理总览报表',
-    labelEn: 'Operations & Governance Dashboard',
-    groupKey: 'overview',
-    groupLabel: '运行总览',
-    groupLabelEn: 'Runtime Overview',
+    label: '运维与运行治理面板',
+    labelEn: 'Ops & Governance Dashboard',
   },
-  // 2. K8s 云原生面板（仅 control 系统管理员 / 系统运维可见）
+  // 2. 运维面板汇总（内嵌现网 PVE / Rancher / Headlamp / Grafana 等全套面板，仅 control 系统管理员 / SRE 可见）
+  ...OPS_PANELS.map(
+    (panel): TianxuanRouteDefinition => ({
+      pageId: panel.pageId,
+      pattern: panel.path,
+      label: panel.labelZh,
+      labelEn: panel.labelEn,
+      groupKey: 'ops',
+      groupLabel: '运维面板汇总',
+      groupLabelEn: 'Ops Consoles Hub',
+      requiresK8sAdmin: true,
+    }),
+  ),
+  // 3. K8s 云原生面板（仅 control 系统管理员 / 系统运维可见）
   {
     pageId: 'tianxuan.page.k8s.workloads',
     pattern: '/k8s/workloads',
@@ -82,7 +93,7 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
     requiresK8sAdmin: true,
     queryKeys: ['namespace'],
   },
-  // 3. 动态线程池治理
+  // 4. 动态线程池治理
   {
     pageId: 'tianxuan.page.dtp.executors',
     pattern: '/dtp/executors',
@@ -92,7 +103,7 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
     groupLabel: '线程池治理',
     groupLabelEn: 'Dynamic Thread Pools',
   },
-  // 4. 从天枢迁移的动态配置与运行治理
+  // 5. 动态配置与运行治理
   {
     pageId: 'tianxuan.page.configs',
     pattern: '/configs',
@@ -167,8 +178,12 @@ export function buildTianxuanCatalogPages(
       pageId: route.pageId,
       pattern: route.pattern,
       label: isEn ? route.labelEn : route.label,
-      groupKey: route.groupKey,
-      groupLabel: isEn ? route.groupLabelEn : route.groupLabel,
+      ...(route.groupKey
+        ? {
+            groupKey: route.groupKey,
+            groupLabel: isEn ? route.groupLabelEn : route.groupLabel,
+          }
+        : {}),
       identityParams: [],
       queryKeys: route.queryKeys ?? [],
     }))

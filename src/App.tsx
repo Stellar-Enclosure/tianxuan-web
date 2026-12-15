@@ -41,6 +41,11 @@ import { K8sPodsPage } from './pages/k8s/K8sPodsPage'
 import { K8sServicesPage } from './pages/k8s/K8sServicesPage'
 import { K8sWorkloadsPage } from './pages/k8s/K8sWorkloadsPage'
 import {
+  opsPanelSessionStore,
+  OpsPanelRoutePlaceholder,
+} from './pages/ops/OpsPanelKeepAliveStage'
+import { OPS_PANELS } from './workbench/opsPanels'
+import {
   buildTianxuanCatalogPages,
   canAccessTianxuanRoute,
   matchTianxuanRoute,
@@ -177,6 +182,14 @@ function RequireK8sControlAdmin({ children }: { children: ReactNode }) {
 
 const businessChildren = [
   { path: 'dashboard', element: <DashboardPage /> },
+  ...OPS_PANELS.map((panel) => ({
+    path: panel.path.slice(1),
+    element: (
+      <RequireK8sControlAdmin>
+        <OpsPanelRoutePlaceholder />
+      </RequireK8sControlAdmin>
+    ),
+  })),
   {
     path: 'k8s/workloads',
     element: (
@@ -376,6 +389,9 @@ export function App() {
                       return { ok: true }
                     }
                     if (presentation.mode === 'close') {
+                      const closedOps = OPS_PANELS.filter((panel) =>
+                        presentation.tabKey.includes(panel.pageId),
+                      ).map((panel) => panel.id)
                       const currentPath =
                         currentRouter?.state.location.pathname ?? '/__workbench/idle'
                       if (currentPath !== '/__workbench/idle') {
@@ -387,6 +403,7 @@ export function App() {
                           await navigateFromHost('/__workbench/idle')
                         }
                       }
+                      opsPanelSessionStore.closePanels(closedOps)
                       return { ok: true }
                     }
                     const rawTarget = presentation.target.path
@@ -402,6 +419,10 @@ export function App() {
                     }
                     if (!authorized || !canAccessTianxuanRoute(matched, canAccessK8s)) {
                       return { ok: false, code: 'DENIED' }
+                    }
+                    const reopeningOps = OPS_PANELS.find((p) => p.path === targetPath)
+                    if (reopeningOps) {
+                      opsPanelSessionStore.ensureOpened(reopeningOps.id)
                     }
                     await navigateFromHost(`${targetPath}${presentation.target.search}`)
                     return { ok: true }
@@ -446,6 +467,7 @@ export function App() {
       active = false
       unsubscribe?.()
       currentRouter?.dispose()
+      opsPanelSessionStore.reset()
     }
   }, [])
 

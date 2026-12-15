@@ -56,14 +56,21 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     delete (window as WujieWindow).$wujie
   })
 
-  it('exposes K8s console pages only to Control tenant system administrators', () => {
+  it('exposes K8s console and Ops Consoles Hub pages only to Control tenant system administrators, with dashboard ungrouped at top', () => {
     const adminPages = buildTianxuanCatalogPages(true)
     const normalTenantPages = buildTianxuanCatalogPages(false)
 
+    expect(adminPages[0]?.pattern).toBe('/dashboard')
+    expect(adminPages[0]?.groupKey).toBeUndefined()
+    expect(adminPages.some((p) => p.pattern === '/ops/pve' && p.groupLabel === '运维面板汇总')).toBe(true)
+    expect(adminPages.some((p) => p.pattern === '/ops/rancher')).toBe(true)
+    expect(adminPages.some((p) => p.pattern === '/ops/headlamp')).toBe(true)
+    expect(adminPages.some((p) => p.pattern === '/ops/grafana')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/k8s/services')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/k8s/workloads')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/configs')).toBe(true)
 
+    expect(normalTenantPages.some((p) => p.pattern.startsWith('/ops/'))).toBe(false)
     expect(normalTenantPages.some((p) => p.pattern === '/k8s/services')).toBe(false)
     expect(normalTenantPages.some((p) => p.pattern === '/dashboard')).toBe(true)
     expect(normalTenantPages.some((p) => p.pattern === '/configs')).toBe(true)
@@ -212,8 +219,8 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
       const res = await attachedPort!.present({
         mode: 'show',
         navigationId: 1,
-        tabKey: '["tianxuan","tianxuan.page.dashboard"]',
-        target: { path: '/dashboard', search: '' },
+        tabKey: '["tianxuan","workbench"]',
+        target: { path: '/workbench', search: '' },
         signal: new AbortController().signal,
       })
       expect(res).toEqual({ ok: true })
@@ -222,6 +229,63 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     expect(
       await screen.findByText('天璇 · 云原生运行态与线程池综合报表'),
     ).toBeInTheDocument()
+    expect(screen.getByTestId('ops-panels-quick-hub')).toBeInTheDocument()
+    expect(screen.getByTestId('ops-quick-card-pve')).toBeInTheDocument()
+    expect(screen.getByTestId('ops-quick-card-grafana')).toBeInTheDocument()
+
+    // Present embedded PVE and Grafana tabs and verify keep-alive iframe pool + close cleanup
+    await act(async () => {
+      const resPve = await attachedPort!.present({
+        mode: 'show',
+        navigationId: 2,
+        tabKey: '["tianxuan","tianxuan.page.ops.pve"]',
+        target: { path: '/ops/pve', search: '' },
+        signal: new AbortController().signal,
+      })
+      expect(resPve).toEqual({ ok: true })
+    })
+    const pveFrame = await screen.findByTestId('ops-panel-iframe-pve')
+    expect(pveFrame).toHaveAttribute('src', 'https://pve.egon.top/')
+
+    await act(async () => {
+      const resGrafana = await attachedPort!.present({
+        mode: 'show',
+        navigationId: 3,
+        tabKey: '["tianxuan","tianxuan.page.ops.grafana"]',
+        target: { path: '/ops/grafana', search: '' },
+        signal: new AbortController().signal,
+      })
+      expect(resGrafana).toEqual({ ok: true })
+    })
+    const grafanaFrame = await screen.findByTestId('ops-panel-iframe-grafana')
+    expect(grafanaFrame).toHaveAttribute('src', 'https://grafana.k8s.internal.egon.top/')
+    // PVE iframe stays mounted in keep-alive pool while Grafana tab is active
+    expect(screen.getByTestId('ops-panel-iframe-pve')).toBeInTheDocument()
+
+    // Closing PVE tab unmounts PVE iframe while keeping Grafana active
+    await act(async () => {
+      const resClose = await attachedPort!.present({
+        mode: 'close',
+        navigationId: 4,
+        tabKey: '["tianxuan","tianxuan.page.ops.pve"]',
+        guardRevision: 0,
+        signal: new AbortController().signal,
+      })
+      expect(resClose).toEqual({ ok: true })
+    })
+    expect(screen.queryByTestId('ops-panel-iframe-pve')).not.toBeInTheDocument()
+    expect(screen.getByTestId('ops-panel-iframe-grafana')).toBeInTheDocument()
+
+    // Switch back to workbench home
+    await act(async () => {
+      await attachedPort!.present({
+        mode: 'show',
+        navigationId: 5,
+        tabKey: '["tianxuan","workbench"]',
+        target: { path: '/workbench', search: '' },
+        signal: new AbortController().signal,
+      })
+    })
 
     await act(async () => {
       applyStoredLocale('en-US')

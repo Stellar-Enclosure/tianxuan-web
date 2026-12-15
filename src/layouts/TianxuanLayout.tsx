@@ -1,5 +1,6 @@
 import {
   AlertOutlined,
+  AppstoreOutlined,
   ClusterOutlined,
   CodeOutlined,
   ControlOutlined,
@@ -15,7 +16,7 @@ import {
 } from '@ant-design/icons'
 import { Badge, Button, Space, Tag } from 'antd'
 import { useMemo } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import {
   EnterpriseLayout,
   type EnterpriseLayoutConfig,
@@ -23,6 +24,8 @@ import {
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useAuth } from '../auth/AuthContext'
 import { useTianxuanLocale } from '../i18n/locale'
+import { OpsPanelKeepAlivePool } from '../pages/ops/OpsPanelKeepAliveStage'
+import { findOpsPanelByPath, OPS_PANELS } from '../workbench/opsPanels'
 
 interface WujieRuntimeWindow extends Window {
   $wujie?: { props?: { embedded?: boolean; workbenchHost?: unknown } }
@@ -31,62 +34,71 @@ interface WujieRuntimeWindow extends Window {
 export function TianxuanLayout() {
   const { identity, tenantCode, tenantId, canAccessK8s, logout } = useAuth()
   const { isEn, toggleLocale } = useTianxuanLocale()
+  const location = useLocation()
+  const activeOpsPanel = findOpsPanelByPath(location.pathname)
+  const isOpsIframeView = Boolean(activeOpsPanel && canAccessK8s)
 
   const navigation = useMemo<EnterpriseNavigationItem[]>(() => {
     const groups: EnterpriseNavigationItem[] = [
       {
-        key: 'overview',
-        label: isEn ? 'Runtime Overview' : '运行总览',
+        key: 'dashboard',
+        label: isEn ? 'Ops & Governance Dashboard' : '运维与运行治理面板',
+        path: '/dashboard',
         icon: <DashboardOutlined />,
-        children: [
-          {
-            key: 'dashboard',
-            label: isEn ? 'Operations & Governance Dashboard' : '运行治理总览报表',
-            path: '/dashboard',
-            icon: <DashboardOutlined />,
-          },
-        ],
       },
     ]
 
     if (canAccessK8s) {
-      groups.push({
-        key: 'k8s',
-        label: isEn ? 'Kubernetes Runtime Console' : 'K8s 云原生面板',
-        icon: <ClusterOutlined />,
-        children: [
-          {
-            key: 'k8s-workloads',
-            label: isEn ? 'K8s Workloads' : 'K8s 工作负载',
-            path: '/k8s/workloads',
-            icon: <DeploymentUnitOutlined />,
-          },
-          {
-            key: 'k8s-services',
-            label: isEn ? 'Services & Endpoints' : '服务注册与端点',
-            path: '/k8s/services',
-            icon: <ClusterOutlined />,
-          },
-          {
-            key: 'k8s-pods',
-            label: isEn ? 'Pods & Live Logs' : 'Pod 与实时日志',
-            path: '/k8s/pods',
-            icon: <CodeOutlined />,
-          },
-          {
-            key: 'k8s-events',
-            label: isEn ? 'Cluster Events' : 'K8s 集群事件',
-            path: '/k8s/events',
-            icon: <AlertOutlined />,
-          },
-          {
-            key: 'k8s-configmaps',
-            label: isEn ? 'ConfigMaps' : 'ConfigMap 字典',
-            path: '/k8s/configmaps',
-            icon: <HddOutlined />,
-          },
-        ],
-      })
+      groups.push(
+        {
+          key: 'ops',
+          label: isEn ? 'Ops Consoles Hub' : '运维面板汇总',
+          icon: <AppstoreOutlined />,
+          children: OPS_PANELS.map((panel) => ({
+            key: `ops-${panel.id}`,
+            label: isEn ? panel.labelEn : panel.labelZh,
+            path: panel.path,
+            icon: <GlobalOutlined />,
+          })),
+        },
+        {
+          key: 'k8s',
+          label: isEn ? 'Kubernetes Runtime Console' : 'K8s 云原生面板',
+          icon: <ClusterOutlined />,
+          children: [
+            {
+              key: 'k8s-workloads',
+              label: isEn ? 'K8s Workloads' : 'K8s 工作负载',
+              path: '/k8s/workloads',
+              icon: <DeploymentUnitOutlined />,
+            },
+            {
+              key: 'k8s-services',
+              label: isEn ? 'Services & Endpoints' : '服务注册与端点',
+              path: '/k8s/services',
+              icon: <ClusterOutlined />,
+            },
+            {
+              key: 'k8s-pods',
+              label: isEn ? 'Pods & Live Logs' : 'Pod 与实时日志',
+              path: '/k8s/pods',
+              icon: <CodeOutlined />,
+            },
+            {
+              key: 'k8s-events',
+              label: isEn ? 'Cluster Events' : 'K8s 集群事件',
+              path: '/k8s/events',
+              icon: <AlertOutlined />,
+            },
+            {
+              key: 'k8s-configmaps',
+              label: isEn ? 'ConfigMaps' : 'ConfigMap 字典',
+              path: '/k8s/configmaps',
+              icon: <HddOutlined />,
+            },
+          ],
+        },
+      )
     }
 
     groups.push(
@@ -204,7 +216,7 @@ export function TianxuanLayout() {
       display: 'flex',
       flexDirection: 'column',
       overflow: 'hidden',
-      padding: 12,
+      padding: isOpsIframeView ? 0 : 12,
     },
   }
 
@@ -216,7 +228,18 @@ export function TianxuanLayout() {
 
   return (
     <EnterpriseLayout config={layoutConfig}>
-      <Outlet />
+      <OpsPanelKeepAlivePool activePanelId={isOpsIframeView ? activeOpsPanel?.id : undefined} />
+      <div
+        style={{
+          display: isOpsIframeView ? 'none' : 'flex',
+          flexDirection: 'column',
+          flex: '1 1 0%',
+          minHeight: 0,
+          overflow: 'hidden',
+        }}
+      >
+        <Outlet />
+      </div>
     </EnterpriseLayout>
   )
 }

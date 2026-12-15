@@ -1,9 +1,11 @@
 import {
   AlertOutlined,
+  AppstoreOutlined,
   CheckCircleOutlined,
   ClusterOutlined,
   DashboardOutlined,
   DeploymentUnitOutlined,
+  ExportOutlined,
   ReloadOutlined,
   RightOutlined,
   ThunderboltOutlined,
@@ -26,6 +28,7 @@ import {
   Switch,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
@@ -44,6 +47,7 @@ import {
 import { useAuth } from '../auth/AuthContext'
 import { useTianxuanLocale } from '../i18n/locale'
 import { formatBytes, formatCpuMillis, formatLocalTime } from '../lib/format'
+import { OPS_PANELS } from '../workbench/opsPanels'
 
 interface DonutSlice {
   label: string
@@ -526,6 +530,105 @@ export function DashboardPage() {
             (isEn ? 'Not connected to Kubernetes API Server' : '暂未连接到 Kubernetes API Server')
           }
         />
+      )}
+
+      {/* 运维面板汇总快捷矩阵（最外层首页直达全套内嵌运维控制台） */}
+      {canAccessK8s && (
+        <Card
+          size="small"
+          style={{ marginBottom: 16 }}
+          data-testid="ops-panels-quick-hub"
+          title={
+            <Space size={8}>
+              <AppstoreOutlined style={{ color: '#2563eb' }} />
+              <span>
+                {isEn
+                  ? 'Ops Consoles Hub · Embedded Infrastructure & Observability Panels'
+                  : '运维面板汇总 · 基础设施、集群与可观测控制台直达'}
+              </span>
+              <Tag color="blue" style={{ margin: 0 }}>
+                {OPS_PANELS.length}
+              </Tag>
+            </Space>
+          }
+          extra={
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {isEn
+                ? 'Click any console to open embedded tab (*.egon.top same-site login remembered)'
+                : '点击卡片在页签内嵌打开（共享 *.egon.top 同站登录态），也可一键在新窗口打开'}
+            </Typography.Text>
+          }
+        >
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: 10,
+            }}
+          >
+            {OPS_PANELS.map((panel) => {
+              const label = isEn ? panel.labelEn : panel.labelZh
+              const category = isEn ? panel.categoryEn : panel.categoryZh
+              const desc = isEn ? panel.descEn : panel.descZh
+              return (
+                <Tooltip key={panel.id} title={desc} mouseEnterDelay={0.4}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    data-testid={`ops-quick-card-${panel.id}`}
+                    onClick={() => navigate(panel.path)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        navigate(panel.path)
+                      }
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      border: '1px solid #e2e8f0',
+                      borderLeft: `3px solid ${panel.accentColor}`,
+                      background: '#f8fafc',
+                      cursor: 'pointer',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease',
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Typography.Text strong ellipsis style={{ fontSize: 13 }}>
+                          {label}
+                        </Typography.Text>
+                      </div>
+                      <Typography.Text
+                        type="secondary"
+                        ellipsis
+                        style={{ display: 'block', fontSize: 11.5 }}
+                      >
+                        {category}
+                      </Typography.Text>
+                    </div>
+                    <Tooltip title={isEn ? `Open ${label} in new tab` : `新窗口打开 ${label}`}>
+                      <Button
+                        type="text"
+                        size="small"
+                        aria-label={isEn ? `External ${label}` : `新窗口打开 ${label}`}
+                        icon={<ExportOutlined style={{ fontSize: 12, color: '#64748b' }} />}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          window.open(panel.url, '_blank', 'noopener,noreferrer')
+                        }}
+                      />
+                    </Tooltip>
+                  </div>
+                </Tooltip>
+              )
+            })}
+          </div>
+        </Card>
       )}
 
       {/* 核心 KPI 矩阵 */}
