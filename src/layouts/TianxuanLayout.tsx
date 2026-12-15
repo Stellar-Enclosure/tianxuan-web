@@ -51,6 +51,12 @@ export function TianxuanLayout() {
     if (canAccessK8s) {
       groups.push(
         {
+          key: 'system-logs',
+          label: isEn ? 'System Runtime Logs' : '系统运行日志',
+          path: '/logs',
+          icon: <FileSearchOutlined />,
+        },
+        {
           key: 'ops',
           label: isEn ? 'Ops Consoles Hub' : '运维面板汇总',
           icon: <AppstoreOutlined />,

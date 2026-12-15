@@ -6,6 +6,7 @@ import {
   DashboardOutlined,
   DeploymentUnitOutlined,
   ExportOutlined,
+  FileSearchOutlined,
   ReloadOutlined,
   RightOutlined,
   ThunderboltOutlined,
@@ -482,6 +483,23 @@ export function DashboardPage() {
         </Col>
         <Col>
           <Space wrap size={12}>
+            {canAccessK8s && (
+              <Button
+                type="primary"
+                ghost
+                icon={<FileSearchOutlined />}
+                data-testid="dashboard-open-system-logs"
+                onClick={() =>
+                  void navigate(
+                    selectedNs && selectedNs !== 'ALL'
+                      ? `/logs?category=PODS&namespace=${encodeURIComponent(selectedNs)}`
+                      : '/logs',
+                  )
+                }
+              >
+                {isEn ? 'System Runtime Logs' : '系统运行日志'}
+              </Button>
+            )}
             {canAccessK8s && (
               <Select
                 style={{ width: 210 }}

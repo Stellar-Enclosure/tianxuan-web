@@ -62,6 +62,9 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
 
     expect(adminPages[0]?.pattern).toBe('/dashboard')
     expect(adminPages[0]?.groupKey).toBeUndefined()
+    expect(adminPages[1]?.pattern).toBe('/logs')
+    expect(adminPages[1]?.label).toBe('系统运行日志')
+    expect(adminPages[1]?.groupKey).toBeUndefined()
     expect(adminPages.some((p) => p.pattern === '/ops/pve' && p.groupLabel === '运维面板汇总')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/ops/rancher')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/ops/headlamp')).toBe(true)
@@ -70,6 +73,7 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     expect(adminPages.some((p) => p.pattern === '/k8s/workloads')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/configs')).toBe(true)
 
+    expect(normalTenantPages.some((p) => p.pattern === '/logs')).toBe(false)
     expect(normalTenantPages.some((p) => p.pattern.startsWith('/ops/'))).toBe(false)
     expect(normalTenantPages.some((p) => p.pattern === '/k8s/services')).toBe(false)
     expect(normalTenantPages.some((p) => p.pattern === '/dashboard')).toBe(true)
@@ -186,6 +190,80 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
             }),
           )
         }
+        if (url.includes('/logs/facets')) {
+          return Promise.resolve(
+            jsonResponse({
+              lokiConnected: true,
+              statusMessage: 'Grafana Loki 3.7 统一日志存储已连接',
+              observedAt: '2026-12-15T07:00:00Z',
+              namespaces: ['ziwei-test', 'data-test', 'observability'],
+              pods: ['tianxuan-service-64d9f9f98c-hsdt6'],
+              containers: ['application'],
+              hosts: ['gitlab', 'harbor', 'nexus', 'prodpve92'],
+              platformServices: ['gitlab-sidekiq', 'harbor-core', 'pve-nginx-access'],
+              middlewareNamespaces: ['data-test', 'argocd'],
+              cephNodes: ['storage01', 'storage02', 'storage03'],
+              cephDaemons: ['mon', 'mgr', 'osd', 'mds', 'rgw'],
+              osK8sNodes: ['cp01', 'storage01', 'worker01'],
+              osExternalHosts: ['prodpve92', 'admin', 'gitlab'],
+              osUnits: ['kernel', 'kubelet.service', 'sshd.service'],
+            }),
+          )
+        }
+        if (url.includes('/logs/query')) {
+          return Promise.resolve(
+            jsonResponse({
+              lokiConnected: true,
+              statusMessage: 'Grafana Loki 统一日志存储已连接',
+              category: 'PODS',
+              executedLogQl: '{job="kubernetes-pods", namespace="ziwei-test"}',
+              startTime: '2026-12-15T06:00:00Z',
+              endTime: '2026-12-15T07:00:00Z',
+              limit: 200,
+              returnedCount: 1,
+              windowTotalCount: 128,
+              windowErrorCount: 2,
+              windowWarnCount: 5,
+              truncated: false,
+              observedAt: '2026-12-15T07:00:00Z',
+              volumeBuckets: [
+                {
+                  bucketStart: '2026-12-15T06:30:00Z',
+                  totalCount: 64,
+                  errorCount: 1,
+                  warnCount: 2,
+                },
+                {
+                  bucketStart: '2026-12-15T06:45:00Z',
+                  totalCount: 64,
+                  errorCount: 1,
+                  warnCount: 3,
+                },
+              ],
+              entries: [
+                {
+                  timestampNs: '1797316557565589237',
+                  timestamp: '2026-12-15T06:35:57.565Z',
+                  level: 'INFO',
+                  category: 'PODS',
+                  sourceLabel: 'ziwei-test / tianxuan-service-64d9f9f98c-hsdt6',
+                  message: 'Completed initialization in 5 ms',
+                  rawLine:
+                    '2026-12-15T06:35:57.565Z INFO  1 [tomcat-handler-0] o.s.w.s.DispatcherServlet traceId=tr001 spanId=sp001 : Completed initialization in 5 ms',
+                  traceId: 'tr001',
+                  spanId: 'sp001',
+                  logger: 'o.s.w.s.DispatcherServlet',
+                  thread: 'tomcat-handler-0',
+                  labels: {
+                    job: 'kubernetes-pods',
+                    namespace: 'ziwei-test',
+                    pod: 'tianxuan-service-64d9f9f98c-hsdt6',
+                  },
+                },
+              ],
+            }),
+          )
+        }
         return Promise.resolve(jsonResponse([]))
       }),
     )
@@ -289,11 +367,30 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     })
     expect(screen.getByTestId('ops-panel-iframe-grafana')).toBeInTheDocument()
 
+    // Present System Runtime Logs tab and verify 4 log categories + volume histogram + structured stream
+    await act(async () => {
+      const resLogs = await attachedPort!.present({
+        mode: 'show',
+        navigationId: 6,
+        tabKey: '["tianxuan","tianxuan.page.logs"]',
+        target: { path: '/logs', search: '?category=PODS&namespace=ziwei-test' },
+        signal: new AbortController().signal,
+      })
+      expect(resLogs).toEqual({ ok: true })
+    })
+    expect(await screen.findByTestId('tianxuan-system-logs-page')).toBeInTheDocument()
+    expect(await screen.findByTestId('system-logs-volume-histogram')).toBeInTheDocument()
+    expect(await screen.findByText('Completed initialization in 5 ms')).toBeInTheDocument()
+    expect(screen.getByTestId('logs-tab-pods')).toBeInTheDocument()
+    expect(screen.getByTestId('logs-tab-platform')).toBeInTheDocument()
+    expect(screen.getByTestId('logs-tab-ceph')).toBeInTheDocument()
+    expect(screen.getByTestId('logs-tab-os')).toBeInTheDocument()
+
     // Switch back to workbench home
     await act(async () => {
       await attachedPort!.present({
         mode: 'show',
-        navigationId: 6,
+        navigationId: 7,
         tabKey: '["tianxuan","workbench"]',
         target: { path: '/workbench', search: '' },
         signal: new AbortController().signal,

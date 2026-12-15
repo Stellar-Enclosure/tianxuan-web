@@ -24,6 +24,26 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
     label: '运维与运行治理面板',
     labelEn: 'Ops & Governance Dashboard',
   },
+  // 1.1 最外层置顶：全栈统一系统运行日志中心（Pod/Java/Nginx、GitLab/Harbor/Nexus、Ceph、Rocky Linux 10 & PVE）
+  {
+    pageId: 'tianxuan.page.logs',
+    pattern: '/logs',
+    label: '系统运行日志',
+    labelEn: 'System Runtime Logs',
+    requiresK8sAdmin: true,
+    queryKeys: [
+      'category',
+      'namespace',
+      'pod',
+      'container',
+      'traceId',
+      'host',
+      'node',
+      'service',
+      'unit',
+      'cephDaemon',
+    ],
+  },
   // 2. 运维面板汇总（内嵌现网 PVE / Rancher / Headlamp / Grafana 等全套面板，仅 control 系统管理员 / SRE 可见）
   ...OPS_PANELS.map(
     (panel): TianxuanRouteDefinition => ({

@@ -40,6 +40,7 @@ import { K8sEventsPage } from './pages/k8s/K8sEventsPage'
 import { K8sPodsPage } from './pages/k8s/K8sPodsPage'
 import { K8sServicesPage } from './pages/k8s/K8sServicesPage'
 import { K8sWorkloadsPage } from './pages/k8s/K8sWorkloadsPage'
+import { SystemLogsPage } from './pages/logs/SystemLogsPage'
 import {
   opsPanelSessionStore,
   OpsPanelRoutePlaceholder,
@@ -182,6 +183,14 @@ function RequireK8sControlAdmin({ children }: { children: ReactNode }) {
 
 const businessChildren = [
   { path: 'dashboard', element: <DashboardPage /> },
+  {
+    path: 'logs',
+    element: (
+      <RequireK8sControlAdmin>
+        <SystemLogsPage />
+      </RequireK8sControlAdmin>
+    ),
+  },
   ...OPS_PANELS.map((panel) => ({
     path: panel.path.slice(1),
     element: (
