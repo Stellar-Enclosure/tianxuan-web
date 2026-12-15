@@ -276,11 +276,24 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     expect(screen.queryByTestId('ops-panel-iframe-pve')).not.toBeInTheDocument()
     expect(screen.getByTestId('ops-panel-iframe-grafana')).toBeInTheDocument()
 
+    // Closing an inactive prefix-overlapping tab must neither close Grafana iframe nor blank the active route
+    await act(async () => {
+      const resPrefixClose = await attachedPort!.present({
+        mode: 'close',
+        navigationId: 5,
+        tabKey: '["tianxuan","tianxuan.page.ops.grafana.detail","1"]',
+        guardRevision: 0,
+        signal: new AbortController().signal,
+      })
+      expect(resPrefixClose).toEqual({ ok: true })
+    })
+    expect(screen.getByTestId('ops-panel-iframe-grafana')).toBeInTheDocument()
+
     // Switch back to workbench home
     await act(async () => {
       await attachedPort!.present({
         mode: 'show',
-        navigationId: 5,
+        navigationId: 6,
         tabKey: '["tianxuan","workbench"]',
         target: { path: '/workbench', search: '' },
         signal: new AbortController().signal,

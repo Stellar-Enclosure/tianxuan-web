@@ -336,8 +336,10 @@ export function App() {
   const [router, setRouter] = useState<
     ReturnType<typeof createBrowserRouter> | ReturnType<typeof createMemoryRouter> | null
   >(null)
-  const isHostNavigationRef = useRef(false)
+  const hostNavigationDepthRef = useRef(0)
+  const hostNavigationSeqRef = useRef(0)
   const lastHostUrlRef = useRef('/__workbench/idle')
+  const activePresentedTabKeyRef = useRef<string | undefined>(undefined)
   const requestNavRef = useRef<NavigationRequestFn | null>(null)
 
   useEffect(() => {
@@ -347,6 +349,18 @@ export function App() {
       | undefined
     let unsubscribe: (() => void) | undefined
     let active = true
+
+    const parseTabKeyPageId = (tabKey: string): string | undefined => {
+      try {
+        const parsed: unknown = JSON.parse(tabKey)
+        if (Array.isArray(parsed) && typeof parsed[1] === 'string') {
+          return parsed[1]
+        }
+      } catch {
+        // Fall back to undefined when non-JSON tabKey is passed
+      }
+      return undefined
+    }
 
     queueMicrotask(() => {
       if (!active) return
@@ -361,12 +375,16 @@ export function App() {
 
       const navigateFromHost = async (nextUrl: string) => {
         if (!currentRouter) return
+        const seq = ++hostNavigationSeqRef.current
         lastHostUrlRef.current = nextUrl
-        isHostNavigationRef.current = true
+        hostNavigationDepthRef.current += 1
         try {
           await currentRouter.navigate(nextUrl, { replace: true })
+          if (hostNavigationSeqRef.current === seq) {
+            lastHostUrlRef.current = nextUrl
+          }
         } finally {
-          isHostNavigationRef.current = false
+          hostNavigationDepthRef.current = Math.max(0, hostNavigationDepthRef.current - 1)
         }
       }
 
@@ -389,17 +407,17 @@ export function App() {
                       return { ok: true }
                     }
                     if (presentation.mode === 'close') {
+                      const closedPageId = parseTabKeyPageId(presentation.tabKey)
                       const closedOps = OPS_PANELS.filter((panel) =>
-                        presentation.tabKey.includes(panel.pageId),
+                        closedPageId
+                          ? closedPageId === panel.pageId
+                          : presentation.tabKey.includes(panel.pageId),
                       ).map((panel) => panel.id)
-                      const currentPath =
-                        currentRouter?.state.location.pathname ?? '/__workbench/idle'
-                      if (currentPath !== '/__workbench/idle') {
-                        const matchedCurrent = matchTianxuanRoute(currentPath)
-                        if (
-                          matchedCurrent &&
-                          presentation.tabKey.includes(matchedCurrent.pageId)
-                        ) {
+                      if (activePresentedTabKeyRef.current === presentation.tabKey) {
+                        activePresentedTabKeyRef.current = undefined
+                        const currentPath =
+                          currentRouter?.state.location.pathname ?? '/__workbench/idle'
+                        if (currentPath !== '/__workbench/idle') {
                           await navigateFromHost('/__workbench/idle')
                         }
                       }
@@ -424,6 +442,7 @@ export function App() {
                     if (reopeningOps) {
                       opsPanelSessionStore.ensureOpened(reopeningOps.id)
                     }
+                    activePresentedTabKeyRef.current = presentation.tabKey
                     await navigateFromHost(`${targetPath}${presentation.target.search}`)
                     return { ok: true }
                   }}
@@ -444,7 +463,7 @@ export function App() {
       )
 
       unsubscribe = memRouter.subscribe((state) => {
-        if (isHostNavigationRef.current) return
+        if (hostNavigationDepthRef.current > 0) return
         if (state.location.pathname === '/__workbench/idle') return
         if (!matchTianxuanRoute(state.location.pathname)) return
         const mode = state.historyAction === 'REPLACE' ? 'replace' : 'push'
@@ -452,9 +471,9 @@ export function App() {
           path: state.location.pathname,
           search: state.location.search,
         }
-        isHostNavigationRef.current = true
+        hostNavigationDepthRef.current += 1
         void memRouter.navigate(lastHostUrlRef.current, { replace: true }).finally(() => {
-          isHostNavigationRef.current = false
+          hostNavigationDepthRef.current = Math.max(0, hostNavigationDepthRef.current - 1)
           requestNavRef.current?.(mode, target)
         })
       })
