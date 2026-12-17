@@ -663,10 +663,10 @@ export function SystemLogsPage() {
                     }}
                     options={[
                       { label: isEn ? 'All Platform Hosts' : '全部平台主机', value: 'ALL' },
-                      { label: 'GitLab (172.22.92.13)', value: 'gitlab' },
-                      { label: 'Harbor (172.22.92.12)', value: 'harbor' },
-                      { label: 'Nexus (172.22.92.14)', value: 'nexus' },
-                      { label: 'PVE Nginx (ProdPVE92)', value: 'prodpve92' },
+                      { label: 'GitLab', value: 'gitlab' },
+                      { label: 'Harbor', value: 'harbor' },
+                      { label: 'Nexus', value: 'nexus' },
+                      { label: 'PVE Nginx', value: 'prodpve92' },
                     ]}
                   />
                   <Select
