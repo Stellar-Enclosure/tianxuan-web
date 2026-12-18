@@ -3,6 +3,7 @@ import { Select, Space } from 'antd'
 import type { ReactNode } from 'react'
 import { tianshuConfigApi } from '../api/tianshuConfigApi'
 import { useAuth } from '../auth/AuthContext'
+import { useTianxuanLocale } from '../i18n/locale'
 
 export interface TianshuScopeValue {
   bizCode: string
@@ -28,6 +29,7 @@ export function useTianshuScopeFilterItems({
   includeNamespace?: boolean
 }): ReactNode[] {
   const { tenantId } = useAuth()
+  const { isEn } = useTianxuanLocale()
 
   const bizQuery = useQuery({
     queryKey: ['tianshu-scope', 'bizs', tenantId],
@@ -58,7 +60,7 @@ export function useTianshuScopeFilterItems({
       allowClear
       showSearch
       style={{ width: '100%' }}
-      placeholder="业务域 (bizCode)"
+      placeholder={isEn ? 'Business Domain (bizCode)' : '业务域 (bizCode)'}
       value={value.bizCode || undefined}
       options={(bizQuery.data ?? []).map((b) => ({
         label: `${b.bizName || b.bizCode} (${b.bizCode})`,
@@ -82,7 +84,7 @@ export function useTianshuScopeFilterItems({
         allowClear
         showSearch
         style={{ width: '100%' }}
-        placeholder="命名空间 (namespace)"
+        placeholder={isEn ? 'Namespace (namespace)' : '命名空间 (namespace)'}
         value={value.namespaceCode || undefined}
         options={(nsQuery.data ?? []).map((n) => ({
           label: n.namespace || n.namespaceCode,
@@ -101,7 +103,7 @@ export function useTianshuScopeFilterItems({
       allowClear
       showSearch
       style={{ width: '100%' }}
-      placeholder="环境 (env)"
+      placeholder={isEn ? 'Environment (env)' : '环境 (env)'}
       value={value.env || undefined}
       options={(envQuery.data ?? []).map((e) => ({
         label: `${e.envName || e.envCode} (${e.envCode})`,
@@ -114,7 +116,7 @@ export function useTianshuScopeFilterItems({
       allowClear
       showSearch
       style={{ width: '100%' }}
-      placeholder="应用 (appCode)"
+      placeholder={isEn ? 'Application (appCode)' : '应用 (appCode)'}
       value={value.appCode || undefined}
       options={(appQuery.data ?? []).map((a) => ({
         label: `${a.appName || a.appCode} (${a.appCode})`,

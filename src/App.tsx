@@ -66,6 +66,7 @@ const basePath = configuredBase === '/' ? '/' : configuredBase.replace(/\/?$/, '
 
 function OidcCallbackPage() {
   const navigate = useNavigate()
+  const { isEn } = useTianxuanLocale()
   const [error, setError] = useState<string>('')
 
   useEffect(() => {
@@ -81,19 +82,25 @@ function OidcCallbackPage() {
         void navigate(res.returnTo || '/dashboard', { replace: true })
       })
       .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : 'OIDC 回调处理失败'),
+        setError(
+          err instanceof Error
+            ? err.message
+            : isEn
+              ? 'OIDC callback processing failed'
+              : 'OIDC 回调处理失败',
+        ),
       )
-  }, [navigate])
+  }, [navigate, isEn])
 
   if (error) {
     return (
       <Result
         status="error"
-        title="登录回调失败"
+        title={isEn ? 'Sign-In Callback Failed' : '登录回调失败'}
         subTitle={error}
         extra={
           <Button type="primary" onClick={() => void navigate('/dashboard', { replace: true })}>
-            返回工作台
+            {isEn ? 'Back to Workbench' : '返回工作台'}
           </Button>
         }
       />
@@ -101,19 +108,20 @@ function OidcCallbackPage() {
   }
   return (
     <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>
-      <Spin tip="正在完成身份认证..." />
+      <Spin tip={isEn ? 'Completing sign-in...' : '正在完成身份认证...'} />
     </div>
   )
 }
 
 function OidcPopupPage() {
   const { registrationId = '' } = useParams()
+  const { isEn } = useTianxuanLocale()
   useEffect(() => {
     relayPopupCallback(registrationId)
   }, [registrationId])
   return (
     <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 80 }}>
-      <Spin tip="正在同步认证状态..." />
+      <Spin tip={isEn ? 'Syncing authentication state...' : '正在同步认证状态...'} />
     </div>
   )
 }

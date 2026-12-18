@@ -4,7 +4,10 @@ import { App as AntdApp } from 'antd'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { TIANQUAN_TOKEN_KEY } from './auth/tianxuanAuth'
-import { applyStoredLocale } from './i18n/locale'
+import {
+  applyStoredLocale,
+  resetTianxuanRuntimeI18nCacheForTests,
+} from './i18n/locale'
 import { buildTianxuanCatalogPages } from './workbench/routes'
 
 type WujieWindow = Window & {
@@ -23,6 +26,14 @@ type WujieWindow = Window & {
           pages: readonly { pattern: string }[]
         }) => { ok: boolean }
         requestNavigation: (request: unknown) => { ok: boolean }
+      }
+      tianshuLocaleHost?: {
+        getPreferredLocale: () => string | undefined
+        connect: (options: {
+          locale: string
+          locales: readonly string[]
+          changeLocale: (locale: string) => Promise<boolean>
+        }) => () => void
       }
     }
   }
@@ -47,6 +58,8 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
       dispatchEvent: vi.fn(),
     }))
     localStorage.clear()
+    resetTianxuanRuntimeI18nCacheForTests()
+    applyStoredLocale('zh-CN')
   })
 
   afterEach(() => {
@@ -95,6 +108,7 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
       }) => { ok: boolean }
     >(() => ({ ok: true }))
 
+    let hostChangeLocale: ((locale: string) => Promise<boolean>) | undefined
     ;(window as WujieWindow).$wujie = {
       props: {
         embedded: true,
@@ -106,13 +120,39 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
           reportCatalog,
           requestNavigation: vi.fn(() => ({ ok: true })),
         },
+        tianshuLocaleHost: {
+          getPreferredLocale: () => 'zh-CN',
+          connect: (opts) => {
+            hostChangeLocale = opts.changeLocale
+            return () => {
+              hostChangeLocale = undefined
+            }
+          },
+        },
       },
     }
 
+    const observedUrls: string[] = []
     vi.stubGlobal(
       'fetch',
       vi.fn((input) => {
         const url = String(input)
+        observedUrls.push(url)
+        if (url.includes('/tianshu/api/v1/tianshu/i18n/runtime/pages')) {
+          const parsed = new URL(url, 'http://localhost')
+          const reqLocale = parsed.searchParams.get('locale') || 'zh-CN'
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                locale: reqLocale,
+                defaultLocale: 'zh-CN',
+                pages: {},
+                elements: {},
+              },
+            }),
+          )
+        }
         if (url.includes('/me/permissions')) {
           return Promise.resolve(
             jsonResponse({
@@ -397,13 +437,25 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
       })
     })
 
+    expect(hostChangeLocale).toBeTypeOf('function')
     await act(async () => {
-      applyStoredLocale('en-US')
+      await hostChangeLocale?.('en-US')
     })
 
     expect(
       await screen.findByText('Tianxuan · Cloud-Native Runtime & Thread Pool Analytics'),
     ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(
+        observedUrls.some(
+          (u) =>
+            u.includes('/tianshu/api/v1/tianshu/i18n/runtime/pages?') &&
+            u.includes('pageCodes=common,tianxuan.common') &&
+            u.includes('locale=en-US') &&
+            u.includes('appCode=tianxuan'),
+        ),
+      ).toBe(true)
+    })
     const enCatalog = reportCatalog.mock.calls.at(-1)?.[0] as
       | { pages: readonly { pattern: string; label?: string }[] }
       | undefined

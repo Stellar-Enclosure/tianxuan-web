@@ -33,7 +33,7 @@ interface WujieRuntimeWindow extends Window {
 
 export function TianxuanLayout() {
   const { identity, tenantCode, tenantId, canAccessK8s, logout } = useAuth()
-  const { isEn, toggleLocale } = useTianxuanLocale()
+  const { isEn, toggleLocale, t } = useTianxuanLocale()
   const location = useLocation()
   const activeOpsPanel = findOpsPanelByPath(location.pathname)
   const isOpsIframeView = Boolean(activeOpsPanel && canAccessK8s)
@@ -167,9 +167,11 @@ export function TianxuanLayout() {
   const embedded = wujieProps?.embedded === true
 
   const baseConfig: EnterpriseLayoutConfig = {
-    platformName: isEn
-      ? 'Tianxuan · Cloud-Native Ops & Governance'
-      : '天璇 · 云原生运行治理中心',
+    platformName: t(
+      'platformTitle',
+      '天璇 · 云原生运行治理中心',
+      'Tianxuan · Cloud-Native Ops & Governance',
+    ),
     logo: (
       <img
         src={`${import.meta.env.BASE_URL}favicon.png`}

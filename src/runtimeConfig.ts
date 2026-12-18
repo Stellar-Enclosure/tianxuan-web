@@ -1,5 +1,14 @@
 import type { PublicOAuthRegistration } from '@stellar-enclosure/stellar-enclosure-web-shared'
 
+export interface TianshuLocaleHost {
+  readonly getPreferredLocale: () => string | undefined
+  readonly connect: (options: {
+    readonly locale: string
+    readonly locales: readonly string[]
+    readonly changeLocale: (locale: string) => Promise<boolean>
+  }) => () => void
+}
+
 export interface TianxuanRegistration extends PublicOAuthRegistration {
   readonly embeddedPopupRedirectUri?: string
 }
@@ -25,6 +34,7 @@ declare global {
     $wujie?: {
       props?: {
         embedded?: boolean
+        tianshuLocaleHost?: TianshuLocaleHost
       }
     }
   }

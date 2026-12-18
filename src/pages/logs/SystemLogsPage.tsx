@@ -740,12 +740,12 @@ export function SystemLogsPage() {
                 onChange={setCephDaemon}
                 options={[
                   { label: isEn ? 'All Daemons' : '全部守护进程', value: 'ALL' },
-                  { label: 'MON 监视器', value: 'mon' },
-                  { label: 'MGR 管理器', value: 'mgr' },
-                  { label: 'OSD 存储引擎', value: 'osd' },
-                  { label: 'MDS 文件系统', value: 'mds' },
-                  { label: 'RGW 对象网关', value: 'rgw' },
-                  { label: 'Crash 崩溃守护', value: 'crash' },
+                  { label: isEn ? 'MON Monitor' : 'MON 监视器', value: 'mon' },
+                  { label: isEn ? 'MGR Manager' : 'MGR 管理器', value: 'mgr' },
+                  { label: isEn ? 'OSD Storage' : 'OSD 存储引擎', value: 'osd' },
+                  { label: isEn ? 'MDS Filesystem' : 'MDS 文件系统', value: 'mds' },
+                  { label: isEn ? 'RGW Object Gateway' : 'RGW 对象网关', value: 'rgw' },
+                  { label: isEn ? 'Crash Daemon' : 'Crash 崩溃守护', value: 'crash' },
                 ]}
               />
             </Space>
@@ -780,17 +780,17 @@ export function SystemLogsPage() {
                 onChange={setUnit}
                 options={[
                   { label: isEn ? 'All OS Units & Kernel' : '全部内核与 Systemd 服务', value: 'ALL' },
-                  { label: 'kernel (dmesg / OOM / 硬件)', value: 'kernel' },
-                  { label: 'kubelet.service (K8s 节点代理)', value: 'kubelet.service' },
-                  { label: 'containerd.service (容器运行时)', value: 'containerd.service' },
-                  { label: 'sshd.service (Rocky 10 SSH 审计)', value: 'sshd.service' },
-                  { label: 'ssh.service (PVE SSH 审计)', value: 'ssh.service' },
-                  { label: 'chronyd.service (NTP 时钟同步)', value: 'chronyd.service' },
-                  { label: 'crond.service (计划任务)', value: 'crond.service' },
-                  { label: 'NetworkManager.service (网络)', value: 'NetworkManager.service' },
-                  { label: 'pvedaemon.service (PVE 核心守护)', value: 'pvedaemon.service' },
-                  { label: 'pveproxy.service (PVE 控制台)', value: 'pveproxy.service' },
-                  { label: 'named.service (内网 DNS)', value: 'named.service' },
+                  { label: isEn ? 'kernel (dmesg / OOM / HW)' : 'kernel (dmesg / OOM / 硬件)', value: 'kernel' },
+                  { label: isEn ? 'kubelet.service (K8s Node Agent)' : 'kubelet.service (K8s 节点代理)', value: 'kubelet.service' },
+                  { label: isEn ? 'containerd.service (Container Runtime)' : 'containerd.service (容器运行时)', value: 'containerd.service' },
+                  { label: isEn ? 'sshd.service (Rocky 10 SSH Audit)' : 'sshd.service (Rocky 10 SSH 审计)', value: 'sshd.service' },
+                  { label: isEn ? 'ssh.service (PVE SSH Audit)' : 'ssh.service (PVE SSH 审计)', value: 'ssh.service' },
+                  { label: isEn ? 'chronyd.service (NTP Time Sync)' : 'chronyd.service (NTP 时钟同步)', value: 'chronyd.service' },
+                  { label: isEn ? 'crond.service (Scheduled Jobs)' : 'crond.service (计划任务)', value: 'crond.service' },
+                  { label: isEn ? 'NetworkManager.service (Network)' : 'NetworkManager.service (网络)', value: 'NetworkManager.service' },
+                  { label: isEn ? 'pvedaemon.service (PVE Core Daemon)' : 'pvedaemon.service (PVE 核心守护)', value: 'pvedaemon.service' },
+                  { label: isEn ? 'pveproxy.service (PVE Console)' : 'pveproxy.service (PVE 控制台)', value: 'pveproxy.service' },
+                  { label: isEn ? 'named.service (Internal DNS)' : 'named.service (内网 DNS)', value: 'named.service' },
                 ]}
               />
             </Space>
@@ -831,10 +831,10 @@ export function SystemLogsPage() {
                 value={limit}
                 onChange={setLimit}
                 options={[
-                  { label: '100 条', value: 100 },
-                  { label: '200 条', value: 200 },
-                  { label: '500 条', value: 500 },
-                  { label: '1000 条', value: 1000 },
+                  { label: isEn ? '100 lines' : '100 条', value: 100 },
+                  { label: isEn ? '200 lines' : '200 条', value: 200 },
+                  { label: isEn ? '500 lines' : '500 条', value: 500 },
+                  { label: isEn ? '1000 lines' : '1000 条', value: 1000 },
                 ]}
               />
               <Input.Search
