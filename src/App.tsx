@@ -190,7 +190,8 @@ function RequireK8sControlAdmin({ children }: { children: ReactNode }) {
 }
 
 const businessChildren = [
-  { path: 'dashboard', element: <DashboardPage /> },
+  { path: 'workbench', element: <DashboardPage /> },
+  { path: 'dashboard', element: <Navigate to="/workbench" replace /> },
   {
     path: 'logs',
     element: (
@@ -268,11 +269,10 @@ const standaloneRoutes = [
       </AuthProvider>
     ),
     children: [
-      { index: true, element: <Navigate to="/dashboard" replace /> },
-      { path: 'workbench', element: <Navigate to="/dashboard" replace /> },
+      { index: true, element: <Navigate to="/workbench" replace /> },
       { path: 'registry', element: <Navigate to="/k8s/services" replace /> },
       ...businessChildren,
-      { path: '*', element: <Navigate to="/dashboard" replace /> },
+      { path: '*', element: <Navigate to="/workbench" replace /> },
     ],
   },
 ]
@@ -443,8 +443,8 @@ export function App() {
                     }
                     const rawTarget = presentation.target.path
                     const targetPath =
-                      rawTarget === '/' || rawTarget === '/workbench'
-                        ? '/dashboard'
+                      !rawTarget || rawTarget === '/' || rawTarget === '/dashboard' || rawTarget === '/workbench'
+                        ? '/workbench'
                         : rawTarget === '/registry'
                           ? '/k8s/services'
                           : rawTarget

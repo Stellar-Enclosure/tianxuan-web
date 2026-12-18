@@ -43,7 +43,7 @@ export function TianxuanLayout() {
       {
         key: 'dashboard',
         label: isEn ? 'Ops & Governance Dashboard' : '运维与运行治理面板',
-        path: '/dashboard',
+        path: '/workbench',
         icon: <DashboardOutlined />,
       },
     ]

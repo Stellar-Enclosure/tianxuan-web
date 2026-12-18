@@ -20,7 +20,7 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
   // 1. 最外层置顶：天璇运维与运行治理总览面板（工作台首页直出）
   {
     pageId: 'tianxuan.page.dashboard',
-    pattern: '/dashboard',
+    pattern: '/workbench',
     label: '运维与运行治理面板',
     labelEn: 'Ops & Governance Dashboard',
   },
@@ -184,7 +184,8 @@ export function canAccessTianxuanRoute(
 
 export function matchTianxuanRoute(rawPath: string): TianxuanRouteDefinition | null {
   if (!validateRelativeRoutePath(rawPath)) return null
-  const normalized = rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath
+  const trimmed = rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath
+  const normalized = trimmed === '/' || trimmed === '/dashboard' ? '/workbench' : trimmed
   return tianxuanWorkbenchRoutes.find((r) => r.pattern === normalized) ?? null
 }
 

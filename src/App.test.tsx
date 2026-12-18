@@ -73,7 +73,7 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     const adminPages = buildTianxuanCatalogPages(true)
     const normalTenantPages = buildTianxuanCatalogPages(false)
 
-    expect(adminPages[0]?.pattern).toBe('/dashboard')
+    expect(adminPages[0]?.pattern).toBe('/workbench')
     expect(adminPages[0]?.groupKey).toBeUndefined()
     expect(adminPages[1]?.pattern).toBe('/logs')
     expect(adminPages[1]?.label).toBe('系统运行日志')
@@ -89,7 +89,7 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     expect(normalTenantPages.some((p) => p.pattern === '/logs')).toBe(false)
     expect(normalTenantPages.some((p) => p.pattern.startsWith('/ops/'))).toBe(false)
     expect(normalTenantPages.some((p) => p.pattern === '/k8s/services')).toBe(false)
-    expect(normalTenantPages.some((p) => p.pattern === '/dashboard')).toBe(true)
+    expect(normalTenantPages.some((p) => p.pattern === '/workbench')).toBe(true)
     expect(normalTenantPages.some((p) => p.pattern === '/configs')).toBe(true)
   })
 
@@ -329,7 +329,7 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     const latestCatalog = reportCatalog.mock.calls.at(-1)?.[0] as
       | { pages: readonly { pattern: string }[] }
       | undefined
-    expect(latestCatalog?.pages.some((p) => p.pattern === '/dashboard')).toBe(true)
+    expect(latestCatalog?.pages.some((p) => p.pattern === '/workbench')).toBe(true)
     expect(latestCatalog?.pages.some((p) => p.pattern === '/k8s/services')).toBe(true)
     expect(latestCatalog?.pages.some((p) => p.pattern === '/configs')).toBe(true)
 
