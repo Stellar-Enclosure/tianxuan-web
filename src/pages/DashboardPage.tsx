@@ -555,15 +555,12 @@ export function DashboardPage() {
         <Card
           size="small"
           style={{ marginBottom: 16 }}
+          styles={{ header: { minHeight: 40, paddingBlock: 6 } }}
           data-testid="ops-panels-quick-hub"
           title={
             <Space size={8}>
               <AppstoreOutlined style={{ color: '#2563eb' }} />
-              <span>
-                {isEn
-                  ? 'Ops Consoles Hub · Embedded Infrastructure & Observability Panels'
-                  : '运维面板汇总 · 基础设施、集群与可观测控制台直达'}
-              </span>
+              <span>{isEn ? 'Ops Consoles Hub' : '运维面板汇总 · 基础设施、集群与可观测控制台直达'}</span>
               <Tag color="blue" style={{ margin: 0 }}>
                 {OPS_PANELS.length}
               </Tag>
@@ -572,7 +569,7 @@ export function DashboardPage() {
           extra={
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {isEn
-                ? 'Click any console to open embedded tab (*.egon.top same-site login remembered)'
+                ? 'Click to open embedded (*.egon.top SSO)'
                 : '点击卡片在页签内嵌打开（共享 *.egon.top 同站登录态），也可一键在新窗口打开'}
             </Typography.Text>
           }
