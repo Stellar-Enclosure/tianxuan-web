@@ -12,7 +12,7 @@ import {
   ThunderboltOutlined,
   WarningOutlined,
 } from '@ant-design/icons'
-import { useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { DashboardLoading, useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useQuery } from '@tanstack/react-query'
 import {
   Alert,
@@ -647,6 +647,14 @@ export function DashboardPage() {
       )}
 
       {/* 核心 KPI 矩阵 */}
+      <DashboardLoading
+        loading={(dtpOverviewQuery.isLoading && !dtp) || (canAccessK8s && k8sOverviewQuery.isLoading && !k8s)}
+        refreshing={(dtpOverviewQuery.isFetching || (canAccessK8s && k8sOverviewQuery.isFetching)) && Boolean(dtp || k8s)}
+        kpiCount={4}
+        kpiRows={canAccessK8s ? 2 : 1}
+        chartColumns={canAccessK8s ? [12, 12] : [24]}
+        tableColumns={[12, 12]}
+      >
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         {canAccessK8s && (
           <>
@@ -1068,6 +1076,7 @@ export function DashboardPage() {
           }}
         />
       </Card>
+      </DashboardLoading>
     </div>
   )
 }
