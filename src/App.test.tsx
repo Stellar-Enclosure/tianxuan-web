@@ -80,7 +80,7 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     expect(adminPages[1]?.groupKey).toBeUndefined()
     expect(adminPages.some((p) => p.pattern === '/agent-observations' && p.pageId === 'tianxuan.page.agent-observations')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/ops/pve' && p.groupLabel === '运维面板汇总')).toBe(true)
-    expect(adminPages.some((p) => p.pattern === '/ops/rancher')).toBe(true)
+    expect(adminPages.some((p) => p.pattern === '/ops/rancher')).toBe(false)
     expect(adminPages.some((p) => p.pattern === '/ops/headlamp')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/ops/grafana')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/k8s/services')).toBe(true)
