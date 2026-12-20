@@ -371,10 +371,21 @@ export function useTianxuanLocale() {
 
 export function useTianxuanPageI18n(
   pageCodes: readonly string[] = TIANXUAN_RUNTIME_PAGE_CODES,
+  specificPage?: string,
 ) {
   const { locale, isEn, setLocale, toggleLocale } = useTianxuanLocale()
   const codesKey = pageCodes.join(',')
-  const [elements, setElements] = useState<Readonly<Record<string, string>>>({})
+  const [overlay, setOverlay] = useState<{
+    locale: TianxuanLocale
+    codesKey: string
+    page?: string
+    elements: Readonly<Record<string, string>>
+  }>()
+  const elements = overlay?.locale === locale
+    && overlay.codesKey === codesKey
+    && overlay.page === specificPage
+    ? overlay.elements
+    : EMPTY_ELEMENTS
 
   useEffect(() => {
     const controller = new AbortController()
@@ -387,16 +398,21 @@ export function useTianxuanPageI18n(
       signal: controller.signal,
     })
       .then((payload) => {
-        if (active) setElements(payload.elements)
+        if (active) setOverlay({
+          locale,
+          codesKey,
+          page: specificPage,
+          elements: specificPage ? payload.pages[specificPage] ?? EMPTY_ELEMENTS : payload.elements,
+        })
       })
       .catch(() => {
-        if (active) setElements({})
+        if (active) setOverlay({ locale, codesKey, page: specificPage, elements: EMPTY_ELEMENTS })
       })
     return () => {
       active = false
       controller.abort()
     }
-  }, [locale, codesKey])
+  }, [locale, codesKey, specificPage])
 
   const t = useCallback(
     (key: string, fallbackZh: string, fallbackEn?: string): string =>

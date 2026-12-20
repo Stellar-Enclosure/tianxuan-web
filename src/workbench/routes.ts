@@ -3,6 +3,7 @@ import {
   type AppPageDescriptor,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { OPS_PANELS } from './opsPanels'
+import { AGENT_OBSERVATION_PAGE_CODE } from '../auth/tianxuanAuth'
 
 export interface TianxuanRouteDefinition {
   readonly pageId: string
@@ -13,6 +14,7 @@ export interface TianxuanRouteDefinition {
   readonly groupLabel?: string
   readonly groupLabelEn?: string
   readonly requiresK8sAdmin?: boolean
+  readonly requiresAgentObservationAccess?: boolean
   readonly queryKeys?: readonly string[]
 }
 
@@ -43,6 +45,14 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
       'unit',
       'cephDaemon',
     ],
+  },
+  {
+    pageId: AGENT_OBSERVATION_PAGE_CODE,
+    pattern: '/agent-observations',
+    label: 'Agent 可观测',
+    labelEn: 'Agent Observability',
+    requiresAgentObservationAccess: true,
+    queryKeys: ['runId'],
   },
   // 2. 运维面板汇总（内嵌现网 PVE / Rancher / Headlamp / Grafana 等全套面板，仅 control 系统管理员 / SRE 可见）
   ...OPS_PANELS.map(
@@ -175,8 +185,12 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
 export function canAccessTianxuanRoute(
   route: TianxuanRouteDefinition,
   canAccessK8s: boolean,
+  canAccessAgentObservations = false,
 ): boolean {
   if (route.requiresK8sAdmin && !canAccessK8s) {
+    return false
+  }
+  if (route.requiresAgentObservationAccess && !canAccessAgentObservations) {
     return false
   }
   return true
@@ -192,9 +206,10 @@ export function matchTianxuanRoute(rawPath: string): TianxuanRouteDefinition | n
 export function buildTianxuanCatalogPages(
   canAccessK8s: boolean,
   isEn = false,
+  canAccessAgentObservations = false,
 ): readonly AppPageDescriptor[] {
   return tianxuanWorkbenchRoutes
-    .filter((route) => canAccessTianxuanRoute(route, canAccessK8s))
+    .filter((route) => canAccessTianxuanRoute(route, canAccessK8s, canAccessAgentObservations))
     .map((route) => ({
       pageId: route.pageId,
       pattern: route.pattern,

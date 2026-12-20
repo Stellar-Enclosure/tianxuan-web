@@ -12,6 +12,7 @@ import {
   GlobalOutlined,
   HddOutlined,
   LogoutOutlined,
+  RobotOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons'
 import { Badge, Button, Space, Tag } from 'antd'
@@ -32,7 +33,7 @@ interface WujieRuntimeWindow extends Window {
 }
 
 export function TianxuanLayout() {
-  const { identity, tenantCode, tenantId, canAccessK8s, logout } = useAuth()
+  const { identity, tenantCode, tenantId, canAccessK8s, canAccessAgentObservations, logout } = useAuth()
   const { isEn, toggleLocale, t } = useTianxuanLocale()
   const location = useLocation()
   const activeOpsPanel = findOpsPanelByPath(location.pathname)
@@ -107,6 +108,15 @@ export function TianxuanLayout() {
       )
     }
 
+    if (canAccessAgentObservations) {
+      groups.push({
+        key: 'agent-observations',
+        label: isEn ? 'Agent Observability' : 'Agent 可观测',
+        path: '/agent-observations',
+        icon: <RobotOutlined />,
+      })
+    }
+
     groups.push(
       {
         key: 'dtp',
@@ -160,7 +170,7 @@ export function TianxuanLayout() {
       },
     )
     return groups
-  }, [canAccessK8s, isEn])
+  }, [canAccessAgentObservations, canAccessK8s, isEn])
 
   const wujieProps = (window as WujieRuntimeWindow).$wujie?.props
   const workbenchMode = wujieProps?.workbenchHost !== undefined

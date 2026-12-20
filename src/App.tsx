@@ -1,6 +1,8 @@
 import {
   DashboardLoading,
   EmbeddedWorkbench,
+  changeLanguage,
+  currentLanguage,
   useEmbeddedWorkbench,
   type AppCatalogStatus,
   type BridgeResult,
@@ -31,6 +33,7 @@ import {
 import { TianxuanLayout } from './layouts/TianxuanLayout'
 import { useTianxuanLocale } from './i18n/locale'
 import { DashboardPage } from './pages/DashboardPage'
+import { AgentObservationsPage } from './pages/agent/AgentObservationsPage'
 import { DtpWorkbenchPage } from './pages/DtpWorkbenchPage'
 import { CachePage } from './pages/config/CachePage'
 import { ConfigsPage } from './pages/config/ConfigsPage'
@@ -247,6 +250,20 @@ function RequireK8sControlAdmin({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
+function RequireAgentObservationAccess({ children }: { children: ReactNode }) {
+  const { canAccessAgentObservations } = useAuth()
+  const { isEn } = useTianxuanLocale()
+  if (!canAccessAgentObservations) {
+    return (
+      <Result
+        status="403"
+        title={isEn ? 'You do not have access to Agent observability' : '无 Agent 可观测访问权限'}
+      />
+    )
+  }
+  return <>{children}</>
+}
+
 const businessChildren = [
   { path: 'workbench', element: <DashboardPage /> },
   { path: 'dashboard', element: <Navigate to="/workbench" replace /> },
@@ -256,6 +273,14 @@ const businessChildren = [
       <RequireK8sControlAdmin>
         <SystemLogsPage />
       </RequireK8sControlAdmin>
+    ),
+  },
+  {
+    path: 'agent-observations',
+    element: (
+      <RequireAgentObservationAccess>
+        <AgentObservationsPage />
+      </RequireAgentObservationAccess>
     ),
   },
   ...OPS_PANELS.map((panel) => ({
@@ -368,11 +393,12 @@ function TianxuanWorkbenchBridge({
     presentation: Presentation,
     authorized: boolean,
     canAccessK8s: boolean,
+    canAccessAgentObservations: boolean,
   ) => Promise<BridgeResult> | BridgeResult
   requestNavRef: { current: NavigationRequestFn | null }
   children: ReactNode
 }) {
-  const { loading, authorized, error, canAccessK8s } = useAuth()
+  const { loading, authorized, error, canAccessK8s, canAccessAgentObservations } = useAuth()
   const { isEn } = useTianxuanLocale()
 
   const status: AppCatalogStatus = loading
@@ -385,12 +411,12 @@ function TianxuanWorkbenchBridge({
 
   const pages = useMemo(() => {
     if (status !== 'ready') return []
-    return buildTianxuanCatalogPages(canAccessK8s, isEn)
-  }, [canAccessK8s, isEn, status])
+    return buildTianxuanCatalogPages(canAccessK8s, isEn, canAccessAgentObservations)
+  }, [canAccessK8s, isEn, canAccessAgentObservations, status])
 
   const handlePresent = useCallback(
-    (presentation: Presentation) => onPresent(presentation, authorized, canAccessK8s),
-    [authorized, canAccessK8s, onPresent],
+    (presentation: Presentation) => onPresent(presentation, authorized, canAccessK8s, canAccessAgentObservations),
+    [authorized, canAccessK8s, canAccessAgentObservations, onPresent],
   )
 
   return (
@@ -407,7 +433,7 @@ function TianxuanWorkbenchBridge({
 }
 
 export function App() {
-  const { isEn } = useTianxuanLocale()
+  const { isEn, locale } = useTianxuanLocale()
   const [router, setRouter] = useState<
     ReturnType<typeof createBrowserRouter> | ReturnType<typeof createMemoryRouter> | null
   >(null)
@@ -416,6 +442,11 @@ export function App() {
   const lastHostUrlRef = useRef('/__workbench/idle')
   const activePresentedTabKeyRef = useRef<string | undefined>(undefined)
   const requestNavRef = useRef<NavigationRequestFn | null>(null)
+
+  useEffect(() => {
+    const language = currentLanguage()
+    if (language && language !== locale) void changeLanguage(locale)
+  }, [locale])
 
   useEffect(() => {
     let currentRouter:
@@ -474,7 +505,7 @@ export function App() {
                 <TianxuanWorkbenchBridge
                   workbenchHost={workbenchHost}
                   requestNavRef={requestNavRef}
-                  onPresent={async (presentation, authorized, canAccessK8s): Promise<BridgeResult> => {
+                  onPresent={async (presentation, authorized, canAccessK8s, canAccessAgentObservations): Promise<BridgeResult> => {
                     if (presentation.signal.aborted) {
                       return { ok: false, code: 'SUPERSEDED' }
                     }
@@ -510,7 +541,7 @@ export function App() {
                     if (!matched) {
                       return { ok: false, code: 'NOT_FOUND' }
                     }
-                    if (!authorized || !canAccessTianxuanRoute(matched, canAccessK8s)) {
+                    if (!authorized || !canAccessTianxuanRoute(matched, canAccessK8s, canAccessAgentObservations)) {
                       return { ok: false, code: 'DENIED' }
                     }
                     const reopeningOps = OPS_PANELS.find((p) => p.path === targetPath)

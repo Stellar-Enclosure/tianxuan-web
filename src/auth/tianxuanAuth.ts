@@ -8,6 +8,8 @@ import { readRuntimeOAuthConfig } from '../runtimeConfig'
 
 const PLATFORM_KEY = 'tianxuan'
 export const TIANQUAN_TOKEN_KEY = 'stellar.tianquan.access_token'
+export const AGENT_OBSERVATION_PAGE_CODE = 'tianxuan.page.agent-observations'
+export const AGENT_OBSERVATION_CONTENT_ACTION = 'tianxuan:agent:content'
 const TIANQUAN_SESSION_HINT_KEY = 'stellar.tianquan.session_active'
 const CSRF_HEADER = 'X-Tianquan-Requested-By'
 const CSRF_HEADER_VALUE = 'stellar-web'
@@ -33,6 +35,8 @@ export interface TianquanSessionProfile {
   readonly username: string
   readonly displayName: string
   readonly subscribedApps: readonly string[]
+  readonly canAccessAgentObservations: boolean
+  readonly canReadAgentObservationContent: boolean
 }
 
 let cachedClient: PublicOAuthClient | null | undefined
@@ -227,6 +231,10 @@ export async function loadTianquanSessionProfile(
   }
   const username = (me.username || 'admin').trim()
   const displayName = (me.realName || me.username || '系统用户').trim()
+  const agentPermissions = superAdmin
+    ? { canAccessAgentObservations: true, canReadAgentObservationContent: true }
+    : await loadAgentObservationPermissions(token, String(me.tenantId), username, signal)
+
   return {
     tenantId: String(me.tenantId),
     tenantCode: (me.tenantCode || '').trim(),
@@ -234,6 +242,44 @@ export async function loadTianquanSessionProfile(
     username,
     displayName,
     subscribedApps,
+    ...agentPermissions,
+  }
+}
+
+async function loadAgentObservationPermissions(
+  token: string,
+  tenantId: string,
+  username: string,
+  signal?: AbortSignal,
+): Promise<Pick<TianquanSessionProfile, 'canAccessAgentObservations' | 'canReadAgentObservationContent'>> {
+  const denied = { canAccessAgentObservations: false, canReadAgentObservationContent: false }
+  try {
+    const response = await globalThis.fetch('/tianquan/api/v1/tianquan/me/data-scope?appCode=tianxuan', {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      credentials: 'same-origin',
+      signal,
+    })
+    if (!response.ok || signal?.aborted) return denied
+    const result = (await response.json()) as {
+      success?: boolean
+      data?: { tenantId?: number | string; username?: string; pageCodes?: string[]; actionCodes?: string[] }
+    }
+    const scope = result.data
+    if (
+      !result.success || !scope ||
+      String(scope.tenantId) !== tenantId || scope.username !== username ||
+      !Array.isArray(scope.pageCodes)
+    ) return denied
+    const canAccessAgentObservations = scope.pageCodes.includes(AGENT_OBSERVATION_PAGE_CODE)
+    return {
+      canAccessAgentObservations,
+      canReadAgentObservationContent: canAccessAgentObservations
+        && Array.isArray(scope.actionCodes)
+        && scope.actionCodes.includes(AGENT_OBSERVATION_CONTENT_ACTION),
+    }
+  } catch {
+    // Other Tianxuan pages retain their existing access policy if this scope lookup fails.
+    return denied
   }
 }
 

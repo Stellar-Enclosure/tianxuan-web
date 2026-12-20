@@ -70,14 +70,15 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
   })
 
   it('exposes K8s console and Ops Consoles Hub pages only to Control tenant system administrators, with dashboard ungrouped at top', () => {
-    const adminPages = buildTianxuanCatalogPages(true)
-    const normalTenantPages = buildTianxuanCatalogPages(false)
+    const adminPages = buildTianxuanCatalogPages(true, false, true)
+    const normalTenantPages = buildTianxuanCatalogPages(false, false, false)
 
     expect(adminPages[0]?.pattern).toBe('/workbench')
     expect(adminPages[0]?.groupKey).toBeUndefined()
     expect(adminPages[1]?.pattern).toBe('/logs')
     expect(adminPages[1]?.label).toBe('系统运行日志')
     expect(adminPages[1]?.groupKey).toBeUndefined()
+    expect(adminPages.some((p) => p.pattern === '/agent-observations' && p.pageId === 'tianxuan.page.agent-observations')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/ops/pve' && p.groupLabel === '运维面板汇总')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/ops/rancher')).toBe(true)
     expect(adminPages.some((p) => p.pattern === '/ops/headlamp')).toBe(true)
@@ -87,6 +88,8 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     expect(adminPages.some((p) => p.pattern === '/configs')).toBe(true)
 
     expect(normalTenantPages.some((p) => p.pattern === '/logs')).toBe(false)
+    expect(normalTenantPages.some((p) => p.pattern === '/agent-observations')).toBe(false)
+    expect(buildTianxuanCatalogPages(false, false, true).some((p) => p.pattern === '/agent-observations')).toBe(true)
     expect(normalTenantPages.some((p) => p.pattern.startsWith('/ops/'))).toBe(false)
     expect(normalTenantPages.some((p) => p.pattern === '/k8s/services')).toBe(false)
     expect(normalTenantPages.some((p) => p.pattern === '/workbench')).toBe(true)
@@ -332,6 +335,7 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     expect(latestCatalog?.pages.some((p) => p.pattern === '/workbench')).toBe(true)
     expect(latestCatalog?.pages.some((p) => p.pattern === '/k8s/services')).toBe(true)
     expect(latestCatalog?.pages.some((p) => p.pattern === '/configs')).toBe(true)
+    expect(latestCatalog?.pages.some((p) => p.pattern === '/agent-observations')).toBe(true)
 
     await act(async () => {
       const res = await attachedPort!.present({

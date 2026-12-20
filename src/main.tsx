@@ -11,13 +11,16 @@ import {
   injectTokens,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import App from './App'
+import { agentObservationMessages } from './i18n/agentObservationMessages'
+import { readStoredLocale } from './i18n/locale'
 import './index.css'
 
 injectTokens()
 
 initI18n({
   defaultNS: 'common',
-  resources: { 'zh-CN': {} },
+  lng: readStoredLocale(),
+  resources: agentObservationMessages,
 })
 
 interface WujieRuntimeWindow extends Window {

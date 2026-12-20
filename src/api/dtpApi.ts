@@ -1,4 +1,4 @@
-import { DEFAULT_WORKSPACE_PAGE_SIZE } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { ApiError, DEFAULT_WORKSPACE_PAGE_SIZE } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { readApiBaseUrl } from '../runtimeConfig'
 import { buildAuthHeaders, getOAuthClient } from '../auth/tianxuanAuth'
 
@@ -203,19 +203,23 @@ export async function tianxuanRequestJson<T>(path: string, init?: RequestInit): 
   }
   if (!resp.ok) {
     const text = await resp.text().catch(() => '')
+    type ErrorEnvelope = { message?: unknown; code?: unknown; decisionId?: unknown }
+    let parsed: ErrorEnvelope | null = null
     try {
-      const parsed = text ? (JSON.parse(text) as { message?: string; code?: string }) : null
-      if (parsed?.message) {
-        throw new Error(parsed.message)
+      const raw: unknown = text ? JSON.parse(text) : null
+      if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+        parsed = raw as ErrorEnvelope
       }
-    } catch (parseErr) {
-      if (parseErr instanceof Error && !text.startsWith('{')) {
-        // ignore non-json parse error
-      } else if (parseErr instanceof Error && parseErr.message !== text) {
-        throw parseErr
-      }
+    } catch {
+      // HTTP status still classifies non-JSON failures.
     }
-    throw new Error(`HTTP ${resp.status}${text ? `: ${text.slice(0, 200)}` : ''}`)
+    const code = typeof parsed?.code === 'string' ? parsed.code : `HTTP_${resp.status}`
+    throw new ApiError(
+      typeof parsed?.message === 'string' ? parsed.message : `HTTP ${resp.status}`,
+      resp.status,
+      code,
+      { decisionId: typeof parsed?.decisionId === 'string' ? parsed.decisionId : undefined },
+    )
   }
   const raw = await resp.json()
   return unwrapApiPayload<T>(raw)

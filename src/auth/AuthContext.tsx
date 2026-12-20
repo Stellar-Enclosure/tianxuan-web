@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -25,6 +26,8 @@ export interface TianxuanAuthValue {
   readonly tenantCode: string
   readonly superAdmin: boolean
   readonly canAccessK8s: boolean
+  readonly canAccessAgentObservations: boolean
+  readonly canReadAgentObservationContent: boolean
   readonly error?: string
   readonly login: () => Promise<void>
   readonly logout: () => void
@@ -41,20 +44,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [tenantId, setTenantId] = useState('1')
   const [tenantCode, setTenantCode] = useState('control')
   const [superAdmin, setSuperAdmin] = useState(false)
+  const [agentPermissions, setAgentPermissions] = useState({
+    canAccessAgentObservations: false,
+    canReadAgentObservationContent: false,
+  })
   const [error, setError] = useState<string | undefined>(undefined)
+  const bootstrapRevision = useRef(0)
 
   const bootstrap = useCallback(async (signal?: AbortSignal) => {
+    const revision = ++bootstrapRevision.current
+    const isCurrent = () => revision === bootstrapRevision.current && !signal?.aborted
     setLoading(true)
     setError(undefined)
+    setAgentPermissions({ canAccessAgentObservations: false, canReadAgentObservationContent: false })
     try {
       const profile = await loadTianquanSessionProfile(signal)
+      if (!isCurrent()) return
       if (profile) {
-        if (signal?.aborted) return
         setIdentity(profile.displayName)
         setUsername(profile.username)
         setTenantId(profile.tenantId)
         setTenantCode(profile.tenantCode || (profile.tenantId === '1' ? 'control' : ''))
         setSuperAdmin(profile.superAdmin)
+        setAgentPermissions({
+          canAccessAgentObservations: profile.canAccessAgentObservations,
+          canReadAgentObservationContent: profile.canReadAgentObservationContent,
+        })
         setAuthorized(true)
         return
       }
@@ -62,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const oauthClient = getOAuthClient()
       if (oauthClient) {
         const oauthIdentity = await restoreAuthSession()
-        if (signal?.aborted) return
+        if (!isCurrent()) return
         if (oauthIdentity) {
           setIdentity(oauthIdentity.subject)
           setUsername(oauthIdentity.subject)
@@ -87,11 +102,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setAuthorized(false)
     } catch (err) {
-      if (signal?.aborted) return
+      if (!isCurrent()) return
       setAuthorized(false)
       setError(err instanceof Error ? err.message : '身份认证状态校验失败')
     } finally {
-      if (!signal?.aborted) {
+      if (isCurrent()) {
         setLoading(false)
       }
     }
@@ -127,6 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
+    bootstrapRevision.current += 1
     try {
       localStorage.removeItem(TIANQUAN_TOKEN_KEY)
     } catch {
@@ -134,6 +150,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const client = getOAuthClient()
     client?.logout({ sso: false })
+    setLoading(false)
+    setAgentPermissions({ canAccessAgentObservations: false, canReadAgentObservationContent: false })
     setAuthorized(false)
     if (!isEmbeddedInPortal()) {
       window.location.assign('/portal/')
@@ -156,12 +174,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       tenantCode,
       superAdmin,
       canAccessK8s,
+      canAccessAgentObservations: authorized && agentPermissions.canAccessAgentObservations,
+      canReadAgentObservationContent: authorized && agentPermissions.canReadAgentObservationContent,
       error,
       login,
       logout,
       refresh,
     }),
-    [authorized, canAccessK8s, error, identity, loading, login, logout, refresh, superAdmin, tenantCode, tenantId, username],
+    [authorized, canAccessK8s, agentPermissions, error, identity, loading, login, logout, refresh, superAdmin, tenantCode, tenantId, username],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
