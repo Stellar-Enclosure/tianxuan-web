@@ -1,5 +1,7 @@
 import { EyeOutlined, LockOutlined, ReloadOutlined } from '@ant-design/icons'
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceOverflowTags,
@@ -18,7 +20,7 @@ export function K8sConfigMapsPage() {
   const [namespace, setNamespace] = useState<string>('ziwei-test')
   const [keyword, setKeyword] = useState<string>('')
   const [pageNo, setPageNo] = useState<number>(1)
-  const [pageSize, setPageSize] = useState<number>(20)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_WORKSPACE_PAGE_SIZE)
   const [selected, setSelected] = useState<{ namespace: string; name: string } | null>(null)
 
   const nsQuery = useQuery({
@@ -158,38 +160,51 @@ export function K8sConfigMapsPage() {
         ariaLabel="Kubernetes ConfigMap 只读字典"
         preserveTableOnEmpty
         search={{
-          items: [
-            <Select
-              key="namespace"
-              style={{ width: '100%' }}
-              value={draftNamespace}
-              onChange={(v) => {
-                setDraftNamespace(v)
-                setNamespace(v)
-                setPageNo(1)
-              }}
-              options={[
-                { label: '全部受管命名空间', value: 'ALL' },
-                ...managedNamespaces.map((ns) => ({
-                  label: `命名空间: ${ns}`,
-                  value: ns,
-                })),
-              ]}
-            />,
-            <Input
-              key="keyword"
-              allowClear
-              placeholder="搜索 ConfigMap 名或 Key 名..."
-              value={draftKeyword}
-              onChange={(e) => {
-                const v = e.target.value
-                setDraftKeyword(v)
-                if (!v) {
-                  setKeyword('')
-                  setPageNo(1)
-                }
-              }}
-            />,
+          fields: [
+            {
+              key: 'namespace',
+              label: '命名空间',
+              control: (
+                <Select
+                  aria-label="命名空间"
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={draftNamespace}
+                  onChange={(v) => {
+                    setDraftNamespace(v)
+                    setNamespace(v)
+                    setPageNo(1)
+                  }}
+                  options={[
+                    { label: '全部受管命名空间', value: 'ALL' },
+                    ...managedNamespaces.map((ns) => ({
+                      label: ns,
+                      value: ns,
+                    })),
+                  ]}
+                />
+              ),
+            },
+            {
+              key: 'keyword',
+              label: '关键字',
+              control: (
+                <Input
+                  aria-label="关键字"
+                  allowClear
+                  placeholder="ConfigMap 名 / Key"
+                  value={draftKeyword}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setDraftKeyword(v)
+                    if (!v) {
+                      setKeyword('')
+                      setPageNo(1)
+                    }
+                  }}
+                />
+              ),
+            },
           ],
           loading: cmListQuery.isFetching,
           onSearch: () => {
@@ -233,7 +248,7 @@ export function K8sConfigMapsPage() {
           pageSize,
           total: allRows.length,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (nextPage, nextSize) => {
             if (nextSize !== pageSize) {
               setPageSize(nextSize)

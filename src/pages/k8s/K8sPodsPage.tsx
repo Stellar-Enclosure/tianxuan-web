@@ -1,5 +1,7 @@
 import { CodeOutlined, InfoCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceTable,
@@ -58,7 +60,7 @@ export function K8sPodsPage() {
   const [keyword, setKeyword] = useState<string>(initialPod)
 
   const [pageNo, setPageNo] = useState<number>(1)
-  const [pageSize, setPageSize] = useState<number>(20)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_WORKSPACE_PAGE_SIZE)
   const [detailPod, setDetailPod] = useState<K8sPodSnapshot | null>(null)
   const [logPod, setLogPod] = useState<K8sPodSnapshot | null>(null)
   const [logContainer, setLogContainer] = useState<string | undefined>(undefined)
@@ -312,52 +314,71 @@ export function K8sPodsPage() {
         ariaLabel="Kubernetes Pod 与实时日志"
         preserveTableOnEmpty
         search={{
-          items: [
-            <Select
-              key="namespace"
-              style={{ width: '100%' }}
-              value={draftNamespace}
-              onChange={(v) => {
-                setDraftNamespace(v)
-                setNamespace(v)
-                setPageNo(1)
-              }}
-              options={[
-                { label: '全部受管命名空间', value: 'ALL' },
-                ...managedNamespaces.map((ns) => ({
-                  label: `命名空间: ${ns}`,
-                  value: ns,
-                })),
-              ]}
-            />,
-            <Select
-              key="status"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder="健康状态筛选"
-              value={draftStatus || undefined}
-              onChange={(v) => {
-                const next = v ?? ''
-                setDraftStatus(next)
-                setStatus(next)
-                setPageNo(1)
-              }}
-              options={[...POD_STATUS_SEARCH_OPTIONS]}
-            />,
-            <Input
-              key="keyword"
-              allowClear
-              placeholder="搜索 Pod 名 / 节点 / IP..."
-              value={draftKeyword}
-              onChange={(e) => {
-                const v = e.target.value
-                setDraftKeyword(v)
-                if (!v) {
-                  setKeyword('')
-                  setPageNo(1)
-                }
-              }}
-            />,
+          fields: [
+            {
+              key: 'namespace',
+              label: '命名空间',
+              control: (
+                <Select
+                  aria-label="命名空间"
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={draftNamespace}
+                  onChange={(v) => {
+                    setDraftNamespace(v)
+                    setNamespace(v)
+                    setPageNo(1)
+                  }}
+                  options={[
+                    { label: '全部受管命名空间', value: 'ALL' },
+                    ...managedNamespaces.map((ns) => ({
+                      label: ns,
+                      value: ns,
+                    })),
+                  ]}
+                />
+              ),
+            },
+            {
+              key: 'status',
+              label: '健康状态',
+              control: (
+                <Select
+                  aria-label="健康状态"
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={draftStatus || undefined}
+                  onChange={(v) => {
+                    const next = v ?? ''
+                    setDraftStatus(next)
+                    setStatus(next)
+                    setPageNo(1)
+                  }}
+                  options={[...POD_STATUS_SEARCH_OPTIONS]}
+                />
+              ),
+            },
+            {
+              key: 'keyword',
+              label: '关键字',
+              control: (
+                <Input
+                  aria-label="关键字"
+                  allowClear
+                  placeholder="Pod 名 / 节点 / IP"
+                  value={draftKeyword}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setDraftKeyword(v)
+                    if (!v) {
+                      setKeyword('')
+                      setPageNo(1)
+                    }
+                  }}
+                />
+              ),
+            },
           ],
           loading: podsQuery.isFetching,
           onSearch: () => {
@@ -406,7 +427,7 @@ export function K8sPodsPage() {
           pageSize,
           total: rows.length,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (nextPage, nextSize) => {
             if (nextSize !== pageSize) {
               setPageSize(nextSize)

@@ -1,5 +1,7 @@
 import { ReloadOutlined } from '@ant-design/icons'
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceTable,
@@ -24,7 +26,7 @@ export function OperationLogsPage() {
   const [outcome, setOutcome] = useState('')
   const [submitted, setSubmitted] = useState<Record<string, string | undefined>>({})
   const [pageNo, setPageNo] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const [pageSize, setPageSize] = useState(DEFAULT_WORKSPACE_PAGE_SIZE)
 
   const logsQuery = useQuery({
     queryKey: ['tianxuan', 'tianshu-operation-logs', tenantId, submitted],
@@ -122,30 +124,48 @@ export function OperationLogsPage() {
         ariaLabel="运行操作审计日志"
         preserveTableOnEmpty
         search={{
-          items: [
-            <Input
-              key="actionCode"
-              allowClear
-              placeholder="动作编码 (actionCode)"
-              value={actionCode}
-              onChange={(e) => setActionCode(e.target.value)}
-            />,
-            <Input
-              key="actorId"
-              allowClear
-              placeholder="操作人 (actorId)"
-              value={actorId}
-              onChange={(e) => setActorId(e.target.value)}
-            />,
-            <Select
-              key="outcome"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder="结果状态"
-              value={outcome || undefined}
-              onChange={(v) => setOutcome(v ?? '')}
-              options={[...OUTCOME_FILTER_OPTIONS]}
-            />,
+          fields: [
+            {
+              key: 'actionCode',
+              label: '动作编码',
+              control: (
+                <Input
+                  aria-label="动作编码"
+                  allowClear
+                  placeholder="请输入"
+                  value={actionCode}
+                  onChange={(e) => setActionCode(e.target.value)}
+                />
+              ),
+            },
+            {
+              key: 'actorId',
+              label: '操作人',
+              control: (
+                <Input
+                  aria-label="操作人"
+                  allowClear
+                  placeholder="请输入"
+                  value={actorId}
+                  onChange={(e) => setActorId(e.target.value)}
+                />
+              ),
+            },
+            {
+              key: 'outcome',
+              label: '结果状态',
+              control: (
+                <Select
+                  aria-label="结果状态"
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={outcome || undefined}
+                  onChange={(v) => setOutcome(v ?? '')}
+                  options={[...OUTCOME_FILTER_OPTIONS]}
+                />
+              ),
+            },
           ],
           loading: logsQuery.isFetching,
           onSearch: () => {
@@ -187,7 +207,7 @@ export function OperationLogsPage() {
           pageSize,
           total: allRecords.length,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (nextPage, nextSize) => {
             if (nextSize !== pageSize) {
               setPageSize(nextSize)

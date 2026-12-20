@@ -1,5 +1,7 @@
 import { ReloadOutlined } from '@ant-design/icons'
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceTable,
@@ -12,7 +14,7 @@ import { tianshuConfigApi, type TianshuWorkloadObservation } from '../../api/tia
 import { useAuth } from '../../auth/AuthContext'
 import {
   emptyTianshuScope,
-  useTianshuScopeFilterItems,
+  useTianshuScopeSearchFields,
   type TianshuScopeValue,
 } from '../../components/TianshuScopeFilter'
 import { formatLocalTime } from '../../lib/format'
@@ -28,9 +30,9 @@ export function InstancesPage() {
   const [messageApi, contextHolder] = message.useMessage()
   const [draft, setDraft] = useState<TianshuScopeValue>({ ...emptyTianshuScope })
   const [submitted, setSubmitted] = useState<TianshuScopeValue | null>(null)
-  const [page, setPage] = useState({ pageNo: 1, pageSize: 20 })
+  const [page, setPage] = useState({ pageNo: 1, pageSize: DEFAULT_WORKSPACE_PAGE_SIZE })
 
-  const scopeFilterItems = useTianshuScopeFilterItems({
+  const scopeSearchFields = useTianshuScopeSearchFields({
     value: draft,
     onChange: setDraft,
     includeNamespace: false,
@@ -156,7 +158,7 @@ export function InstancesPage() {
         ariaLabel="配置客户端工作负载实例"
         preserveTableOnEmpty
         search={{
-          items: scopeFilterItems,
+          fields: scopeSearchFields,
           loading: instancesQuery.isFetching,
           onSearch: handleSearch,
           onReset: handleReset,
@@ -185,7 +187,7 @@ export function InstancesPage() {
           pageSize: submitted ? (instancesQuery.data?.page.pageSize ?? page.pageSize) : page.pageSize,
           total: submitted ? (instancesQuery.data?.page.total ?? 0) : 0,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (pageNo, pageSize) =>
             setPage((prev) => ({
               pageNo: pageSize !== prev.pageSize ? 1 : pageNo,

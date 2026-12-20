@@ -1,5 +1,7 @@
 import { ClusterOutlined, CodeOutlined, ReloadOutlined } from '@ant-design/icons'
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceOverflowTags,
@@ -50,7 +52,7 @@ export function K8sServicesPage() {
   const [keyword, setKeyword] = useState<string>('')
 
   const [pageNo, setPageNo] = useState<number>(1)
-  const [pageSize, setPageSize] = useState<number>(20)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_WORKSPACE_PAGE_SIZE)
   const [selectedService, setSelectedService] = useState<K8sServiceSnapshot | null>(null)
   const [logPod, setLogPod] = useState<K8sPodSnapshot | null>(null)
 
@@ -300,53 +302,72 @@ export function K8sServicesPage() {
         ariaLabel="K8s 服务注册与端点"
         preserveTableOnEmpty
         search={{
-          items: [
-            <Select
-              key="namespace"
-              style={{ width: '100%' }}
-              value={draftNamespace}
-              onChange={(v) => {
-                setDraftNamespace(v)
-                setNamespace(v)
-                setPageNo(1)
-              }}
-              options={[
-                { label: '全部受管命名空间', value: 'ALL' },
-                ...managedNamespaces.map((ns) => ({
-                  label: `命名空间: ${ns}`,
-                  value: ns,
-                })),
-              ]}
-            />,
-            <Select
-              key="appCode"
-              allowClear
-              showSearch
-              style={{ width: '100%' }}
-              placeholder="按应用筛选"
-              value={draftAppCode || undefined}
-              onChange={(v) => {
-                const next = v ?? ''
-                setDraftAppCode(next)
-                setAppCode(next)
-                setPageNo(1)
-              }}
-              options={appOptions}
-            />,
-            <Input
-              key="keyword"
-              allowClear
-              placeholder="搜索 Service 名称 / ClusterIP..."
-              value={draftKeyword}
-              onChange={(e) => {
-                const v = e.target.value
-                setDraftKeyword(v)
-                if (!v) {
-                  setKeyword('')
-                  setPageNo(1)
-                }
-              }}
-            />,
+          fields: [
+            {
+              key: 'namespace',
+              label: '命名空间',
+              control: (
+                <Select
+                  aria-label="命名空间"
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={draftNamespace}
+                  onChange={(v) => {
+                    setDraftNamespace(v)
+                    setNamespace(v)
+                    setPageNo(1)
+                  }}
+                  options={[
+                    { label: '全部受管命名空间', value: 'ALL' },
+                    ...managedNamespaces.map((ns) => ({
+                      label: ns,
+                      value: ns,
+                    })),
+                  ]}
+                />
+              ),
+            },
+            {
+              key: 'appCode',
+              label: '应用',
+              control: (
+                <Select
+                  aria-label="应用"
+                  allowClear
+                  showSearch
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={draftAppCode || undefined}
+                  onChange={(v) => {
+                    const next = v ?? ''
+                    setDraftAppCode(next)
+                    setAppCode(next)
+                    setPageNo(1)
+                  }}
+                  options={appOptions}
+                />
+              ),
+            },
+            {
+              key: 'keyword',
+              label: '关键字',
+              control: (
+                <Input
+                  aria-label="关键字"
+                  allowClear
+                  placeholder="Service 名称 / ClusterIP"
+                  value={draftKeyword}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setDraftKeyword(v)
+                    if (!v) {
+                      setKeyword('')
+                      setPageNo(1)
+                    }
+                  }}
+                />
+              ),
+            },
           ],
           loading: servicesQuery.isFetching,
           onSearch: () => {
@@ -395,7 +416,7 @@ export function K8sServicesPage() {
           pageSize,
           total: rows.length,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (nextPage, nextSize) => {
             if (nextSize !== pageSize) {
               setPageSize(nextSize)

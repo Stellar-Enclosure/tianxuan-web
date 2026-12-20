@@ -6,6 +6,8 @@ import {
   SyncOutlined,
 } from '@ant-design/icons'
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceTable,
@@ -70,7 +72,7 @@ export function K8sWorkloadsPage() {
   const [keyword, setKeyword] = useState<string>('')
 
   const [pageNo, setPageNo] = useState<number>(1)
-  const [pageSize, setPageSize] = useState<number>(20)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_WORKSPACE_PAGE_SIZE)
   const [selectedWorkload, setSelectedWorkload] = useState<K8sWorkloadSnapshot | null>(null)
   const [logPod, setLogPod] = useState<K8sPodSnapshot | null>(null)
 
@@ -372,52 +374,71 @@ export function K8sWorkloadsPage() {
         ariaLabel="Kubernetes 工作负载"
         preserveTableOnEmpty
         search={{
-          items: [
-            <Select
-              key="namespace"
-              style={{ width: '100%' }}
-              value={draftNamespace}
-              onChange={(v) => {
-                setDraftNamespace(v)
-                setNamespace(v)
-                setPageNo(1)
-              }}
-              options={[
-                { label: '全部受管命名空间', value: 'ALL' },
-                ...managedNamespaces.map((ns) => ({
-                  label: `命名空间: ${ns}`,
-                  value: ns,
-                })),
-              ]}
-            />,
-            <Select
-              key="kind"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder="工作负载类型"
-              value={draftKind || undefined}
-              onChange={(v) => {
-                const next = v ?? ''
-                setDraftKind(next)
-                setKind(next)
-                setPageNo(1)
-              }}
-              options={[...WORKLOAD_KIND_OPTIONS]}
-            />,
-            <Input
-              key="keyword"
-              allowClear
-              placeholder="搜索工作负载名 / 应用 / 镜像..."
-              value={draftKeyword}
-              onChange={(e) => {
-                const v = e.target.value
-                setDraftKeyword(v)
-                if (!v) {
-                  setKeyword('')
-                  setPageNo(1)
-                }
-              }}
-            />,
+          fields: [
+            {
+              key: 'namespace',
+              label: '命名空间',
+              control: (
+                <Select
+                  aria-label="命名空间"
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={draftNamespace}
+                  onChange={(v) => {
+                    setDraftNamespace(v)
+                    setNamespace(v)
+                    setPageNo(1)
+                  }}
+                  options={[
+                    { label: '全部受管命名空间', value: 'ALL' },
+                    ...managedNamespaces.map((ns) => ({
+                      label: ns,
+                      value: ns,
+                    })),
+                  ]}
+                />
+              ),
+            },
+            {
+              key: 'kind',
+              label: '工作负载类型',
+              control: (
+                <Select
+                  aria-label="工作负载类型"
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={draftKind || undefined}
+                  onChange={(v) => {
+                    const next = v ?? ''
+                    setDraftKind(next)
+                    setKind(next)
+                    setPageNo(1)
+                  }}
+                  options={[...WORKLOAD_KIND_OPTIONS]}
+                />
+              ),
+            },
+            {
+              key: 'keyword',
+              label: '关键字',
+              control: (
+                <Input
+                  aria-label="关键字"
+                  allowClear
+                  placeholder="工作负载名 / 应用 / 镜像"
+                  value={draftKeyword}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setDraftKeyword(v)
+                    if (!v) {
+                      setKeyword('')
+                      setPageNo(1)
+                    }
+                  }}
+                />
+              ),
+            },
           ],
           loading: workloadsQuery.isFetching,
           onSearch: () => {
@@ -466,7 +487,7 @@ export function K8sWorkloadsPage() {
           pageSize,
           total: rows.length,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (nextPage, nextSize) => {
             if (nextSize !== pageSize) {
               setPageSize(nextSize)

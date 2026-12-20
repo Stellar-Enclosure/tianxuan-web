@@ -1,5 +1,7 @@
 import { ReloadOutlined, UndoOutlined } from '@ant-design/icons'
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceTable,
@@ -13,7 +15,7 @@ import { tianshuConfigApi, type TianshuPublishTask } from '../../api/tianshuConf
 import { useAuth } from '../../auth/AuthContext'
 import {
   emptyTianshuScope,
-  useTianshuScopeFilterItems,
+  useTianshuScopeSearchFields,
   type TianshuScopeValue,
 } from '../../components/TianshuScopeFilter'
 import { formatLocalTime } from '../../lib/format'
@@ -44,9 +46,9 @@ export function PublishTasksPage() {
     status: '',
     changeId: initialChangeId,
   })
-  const [page, setPage] = useState({ pageNo: 1, pageSize: 20 })
+  const [page, setPage] = useState({ pageNo: 1, pageSize: DEFAULT_WORKSPACE_PAGE_SIZE })
 
-  const scopeFilterItems = useTianshuScopeFilterItems({
+  const scopeSearchFields = useTianshuScopeSearchFields({
     value: draftScope,
     onChange: setDraftScope,
     includeNamespace: false,
@@ -199,24 +201,36 @@ export function PublishTasksPage() {
         ariaLabel="配置发布任务"
         preserveTableOnEmpty
         search={{
-          items: [
-            ...scopeFilterItems,
-            <Select
-              key="status"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder="发布状态"
-              value={draftStatus || undefined}
-              onChange={(v) => setDraftStatus(v ?? '')}
-              options={[...PUBLISH_STATUS_OPTIONS]}
-            />,
-            <Input
-              key="changeId"
-              allowClear
-              placeholder="按 changeId 查询"
-              value={draftChangeId}
-              onChange={(e) => setDraftChangeId(e.target.value)}
-            />,
+          fields: [
+            ...scopeSearchFields,
+            {
+              key: 'status',
+              label: '发布状态',
+              control: (
+                <Select
+                  aria-label="发布状态"
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={draftStatus || undefined}
+                  onChange={(v) => setDraftStatus(v ?? '')}
+                  options={[...PUBLISH_STATUS_OPTIONS]}
+                />
+              ),
+            },
+            {
+              key: 'changeId',
+              label: '变更 ID',
+              control: (
+                <Input
+                  aria-label="变更 ID"
+                  allowClear
+                  placeholder="请输入"
+                  value={draftChangeId}
+                  onChange={(e) => setDraftChangeId(e.target.value)}
+                />
+              ),
+            },
           ],
           hiddenActiveCount: draftChangeId.trim() ? 1 : 0,
           loading: tasksQuery.isFetching,
@@ -259,7 +273,7 @@ export function PublishTasksPage() {
           pageSize: tasksQuery.data?.page.pageSize ?? page.pageSize,
           total: tasksQuery.data?.page.total ?? 0,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (pageNo, pageSize) =>
             setPage((prev) => ({
               pageNo: pageSize !== prev.pageSize ? 1 : pageNo,

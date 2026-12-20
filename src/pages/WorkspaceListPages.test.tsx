@@ -97,7 +97,7 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
             jsonResponse({
               success: true,
               records: [],
-              page: { total: 0, pageNo: 1, pageSize: 20, pages: 0, hasNext: false, hasPrevious: false },
+              page: { total: 0, pageNo: 1, pageSize: 50, pages: 0, hasNext: false, hasPrevious: false },
             }),
           )
         }
@@ -130,11 +130,15 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
 
       expect(screen.queryByText('过滤方案')).not.toBeInTheDocument()
       expect(screen.queryByText('列设置')).not.toBeInTheDocument()
+      expect(container.querySelector('.se-tl-search-label')).not.toBeNull()
+      expect(container.querySelector('.se-tl-search-colon')?.textContent).toBe('：')
+      expect(container.querySelector('.se-tl-pag-size-select')?.textContent).toContain('50 条/页')
     })
   }
 
   it('PublishTasksPage auto-collapses the 5th search input via WorkspaceSearchBar', async () => {
     renderPage(<PublishTasksPage />, '/publish-tasks')
     expect(await screen.findByText('展开 (1)')).toBeInTheDocument()
+    expect(screen.getByText('业务域')).toBeInTheDocument()
   })
 })

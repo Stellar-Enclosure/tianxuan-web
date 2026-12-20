@@ -1,5 +1,7 @@
 import { ReloadOutlined, SyncOutlined } from '@ant-design/icons'
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   WorkspaceList,
   WorkspaceTable,
   type WorkspaceTableColumn,
@@ -11,7 +13,7 @@ import { tianshuConfigApi, type TianshuCacheCheckRow } from '../../api/tianshuCo
 import { useAuth } from '../../auth/AuthContext'
 import {
   emptyTianshuScope,
-  useTianshuScopeFilterItems,
+  useTianshuScopeSearchFields,
   type TianshuScopeValue,
 } from '../../components/TianshuScopeFilter'
 
@@ -28,9 +30,9 @@ export function CachePage() {
 
   const [draft, setDraft] = useState<TianshuScopeValue>({ ...emptyTianshuScope })
   const [submitted, setSubmitted] = useState<TianshuScopeValue | null>(null)
-  const [page, setPage] = useState({ pageNo: 1, pageSize: 20 })
+  const [page, setPage] = useState({ pageNo: 1, pageSize: DEFAULT_WORKSPACE_PAGE_SIZE })
 
-  const scopeFilterItems = useTianshuScopeFilterItems({
+  const scopeSearchFields = useTianshuScopeSearchFields({
     value: draft,
     onChange: setDraft,
     includeNamespace: false,
@@ -186,7 +188,7 @@ export function CachePage() {
         ariaLabel="配置缓存一致性"
         preserveTableOnEmpty
         search={{
-          items: scopeFilterItems,
+          fields: scopeSearchFields,
           searchLabel: '执行校验',
           loading: checkQuery.isFetching,
           onSearch: handleCheck,
@@ -224,7 +226,7 @@ export function CachePage() {
           pageSize: submitted ? (checkQuery.data?.page.pageSize ?? page.pageSize) : page.pageSize,
           total: submitted ? (checkQuery.data?.page.total ?? 0) : 0,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (pageNo, pageSize) =>
             setPage((prev) => ({
               pageNo: pageSize !== prev.pageSize ? 1 : pageNo,

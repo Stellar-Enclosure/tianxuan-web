@@ -6,6 +6,8 @@ import {
   SettingOutlined,
 } from '@ant-design/icons'
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceTable,
@@ -116,7 +118,7 @@ export function DtpWorkbenchPage() {
   const [draftExecModel, setDraftExecModel] = useState<string>('')
   const [execModel, setExecModel] = useState<string>('')
   const [execPage, setExecPage] = useState<number>(1)
-  const [execPageSize, setExecPageSize] = useState<number>(20)
+  const [execPageSize, setExecPageSize] = useState<number>(DEFAULT_WORKSPACE_PAGE_SIZE)
 
   // Resize / virtual-limit modal
   const [editingExecutor, setEditingExecutor] = useState<DtpExecutorSnapshot | null>(null)
@@ -134,7 +136,7 @@ export function DtpWorkbenchPage() {
   const [auditRecords, setAuditRecords] = useState<DtpAuditRecord[]>([])
   const [auditTotal, setAuditTotal] = useState(0)
   const [auditPage, setAuditPage] = useState(1)
-  const [auditPageSize, setAuditPageSize] = useState(20)
+  const [auditPageSize, setAuditPageSize] = useState<number>(DEFAULT_WORKSPACE_PAGE_SIZE)
   const [auditLoading, setAuditLoading] = useState(false)
   const [auditFilterApp, setAuditFilterApp] = useState<string>('')
   const [auditFilterExecutor, setAuditFilterExecutor] = useState<string>('')
@@ -144,7 +146,7 @@ export function DtpWorkbenchPage() {
   const [redisEvents, setRedisEvents] = useState<DtpAuditRecord[]>([])
   const [redisLoading, setRedisLoading] = useState(false)
   const [redisPage, setRedisPage] = useState<number>(1)
-  const [redisPageSize, setRedisPageSize] = useState<number>(20)
+  const [redisPageSize, setRedisPageSize] = useState<number>(DEFAULT_WORKSPACE_PAGE_SIZE)
 
   const loadApps = useCallback(async () => {
     try {
@@ -729,57 +731,81 @@ export function DtpWorkbenchPage() {
           ariaLabel="动态线程池实时监控"
           preserveTableOnEmpty
           search={{
-            items: [
-              <Select
-                key="app"
-                style={{ width: '100%' }}
-                placeholder="选择已上报 DTP 应用"
-                value={selectedApp || undefined}
-                options={apps.map((a) => ({ label: `应用: ${a}`, value: a }))}
-                onChange={(v) => {
-                  setSelectedApp(v)
-                  setExecPage(1)
-                }}
-              />,
-              <Select
-                key="instance"
-                style={{ width: '100%' }}
-                placeholder="选择运行实例"
-                value={selectedInstance || undefined}
-                options={instances.map((i) => ({ label: `实例: ${i}`, value: i }))}
-                onChange={(v) => {
-                  setSelectedInstance(v)
-                  setExecPage(1)
-                }}
-              />,
-              <Select
-                key="model"
-                allowClear
-                style={{ width: '100%' }}
-                placeholder="调度模型"
-                value={draftExecModel || undefined}
-                options={[...EXECUTOR_MODEL_OPTIONS]}
-                onChange={(v) => {
-                  const next = v ?? ''
-                  setDraftExecModel(next)
-                  setExecModel(next)
-                  setExecPage(1)
-                }}
-              />,
-              <Input
-                key="keyword"
-                allowClear
-                placeholder="搜索执行器名称..."
-                value={draftExecKeyword}
-                onChange={(e) => {
-                  const v = e.target.value
-                  setDraftExecKeyword(v)
-                  if (!v) {
-                    setExecKeyword('')
-                    setExecPage(1)
-                  }
-                }}
-              />,
+            fields: [
+              {
+                key: 'app',
+                label: '应用',
+                control: (
+                  <Select
+                    aria-label="应用"
+                    style={{ width: '100%' }}
+                    placeholder="请选择"
+                    value={selectedApp || undefined}
+                    options={apps.map((a) => ({ label: a, value: a }))}
+                    onChange={(v) => {
+                      setSelectedApp(v)
+                      setExecPage(1)
+                    }}
+                  />
+                ),
+              },
+              {
+                key: 'instance',
+                label: '运行实例',
+                control: (
+                  <Select
+                    aria-label="运行实例"
+                    style={{ width: '100%' }}
+                    placeholder="请选择"
+                    value={selectedInstance || undefined}
+                    options={instances.map((i) => ({ label: i, value: i }))}
+                    onChange={(v) => {
+                      setSelectedInstance(v)
+                      setExecPage(1)
+                    }}
+                  />
+                ),
+              },
+              {
+                key: 'model',
+                label: '调度模型',
+                control: (
+                  <Select
+                    aria-label="调度模型"
+                    allowClear
+                    style={{ width: '100%' }}
+                    placeholder="请选择"
+                    value={draftExecModel || undefined}
+                    options={[...EXECUTOR_MODEL_OPTIONS]}
+                    onChange={(v) => {
+                      const next = v ?? ''
+                      setDraftExecModel(next)
+                      setExecModel(next)
+                      setExecPage(1)
+                    }}
+                  />
+                ),
+              },
+              {
+                key: 'keyword',
+                label: '执行器名称',
+                control: (
+                  <Input
+                    aria-label="执行器名称"
+                    allowClear
+                    placeholder="请输入"
+                    value={draftExecKeyword}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      setDraftExecKeyword(v)
+                      if (!v) {
+                        setExecKeyword('')
+                        setExecPage(1)
+                      }
+                    }}
+                  />
+                ),
+              },
             ],
             loading: loadingExecutors,
             onSearch: () => {
@@ -835,7 +861,7 @@ export function DtpWorkbenchPage() {
             pageSize: execPageSize,
             total: filteredExecutors.length,
             showSizeChanger: true,
-            pageSizeOptions: [10, 20, 50],
+            pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
             onChange: (nextPage, nextSize) => {
               if (nextSize !== execPageSize) {
                 setExecPageSize(nextSize)
@@ -866,23 +892,35 @@ export function DtpWorkbenchPage() {
           ariaLabel="PostgreSQL 动态线程池治理审计"
           preserveTableOnEmpty
           search={{
-            items: [
-              <Select
-                key="auditApp"
-                allowClear
-                style={{ width: '100%' }}
-                placeholder="按应用筛选"
-                value={auditFilterApp || undefined}
-                options={apps.map((a) => ({ label: a, value: a }))}
-                onChange={(v) => setAuditFilterApp(v ?? '')}
-              />,
-              <Input
-                key="auditExecutor"
-                allowClear
-                placeholder="按执行器名筛选"
-                value={auditFilterExecutor}
-                onChange={(e) => setAuditFilterExecutor(e.target.value)}
-              />,
+            fields: [
+              {
+                key: 'auditApp',
+                label: '应用',
+                control: (
+                  <Select
+                    aria-label="应用"
+                    allowClear
+                    style={{ width: '100%' }}
+                    placeholder="请选择"
+                    value={auditFilterApp || undefined}
+                    options={apps.map((a) => ({ label: a, value: a }))}
+                    onChange={(v) => setAuditFilterApp(v ?? '')}
+                  />
+                ),
+              },
+              {
+                key: 'auditExecutor',
+                label: '执行器名称',
+                control: (
+                  <Input
+                    aria-label="执行器名称"
+                    allowClear
+                    placeholder="请输入"
+                    value={auditFilterExecutor}
+                    onChange={(e) => setAuditFilterExecutor(e.target.value)}
+                  />
+                ),
+              },
             ],
             loading: auditLoading,
             onSearch: () => void loadAuditEvents(1, auditPageSize),
@@ -914,7 +952,7 @@ export function DtpWorkbenchPage() {
             pageSize: auditPageSize,
             total: auditTotal,
             showSizeChanger: true,
-            pageSizeOptions: [10, 20, 50],
+            pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
             onChange: (nextPage, nextSize) => {
               if (nextSize !== auditPageSize) {
                 setAuditPageSize(nextSize)
@@ -947,30 +985,49 @@ export function DtpWorkbenchPage() {
           ariaLabel="Redis 实时执行回执"
           preserveTableOnEmpty
           search={{
-            items: [
-              <Select
-                key="redisApp"
-                style={{ width: '100%' }}
-                placeholder="选择应用"
-                value={selectedApp || undefined}
-                options={apps.map((a) => ({ label: a, value: a }))}
-                onChange={(v) => setSelectedApp(v)}
-              />,
-              <DatePicker
-                key="redisDatePicker"
-                style={{ width: '100%' }}
-                onChange={(_, str) => {
-                  if (typeof str === 'string' && str) {
-                    setRedisDate(str.replaceAll('-', ''))
-                  }
-                }}
-              />,
-              <Input
-                key="redisDateInput"
-                value={redisDate}
-                onChange={(e) => setRedisDate(e.target.value)}
-                placeholder="yyyyMMdd"
-              />,
+            fields: [
+              {
+                key: 'redisApp',
+                label: '应用',
+                control: (
+                  <Select
+                    aria-label="应用"
+                    style={{ width: '100%' }}
+                    placeholder="请选择"
+                    value={selectedApp || undefined}
+                    options={apps.map((a) => ({ label: a, value: a }))}
+                    onChange={(v) => setSelectedApp(v)}
+                  />
+                ),
+              },
+              {
+                key: 'redisDatePicker',
+                label: '选择日期',
+                control: (
+                  <DatePicker
+                    aria-label="选择日期"
+                    placeholder="请选择"
+                    style={{ width: '100%' }}
+                    onChange={(_, str) => {
+                      if (typeof str === 'string' && str) {
+                        setRedisDate(str.replaceAll('-', ''))
+                      }
+                    }}
+                  />
+                ),
+              },
+              {
+                key: 'redisDateInput',
+                label: '日期编码',
+                control: (
+                  <Input
+                    aria-label="日期编码"
+                    value={redisDate}
+                    onChange={(e) => setRedisDate(e.target.value)}
+                    placeholder="yyyyMMdd"
+                  />
+                ),
+              },
             ],
             searchLabel: '查询回执',
             loading: redisLoading,
@@ -1006,7 +1063,7 @@ export function DtpWorkbenchPage() {
             pageSize: redisPageSize,
             total: redisEvents.length,
             showSizeChanger: true,
-            pageSizeOptions: [10, 20, 50],
+            pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
             onChange: (nextPage, nextSize) => {
               if (nextSize !== redisPageSize) {
                 setRedisPageSize(nextSize)

@@ -1,3 +1,4 @@
+import { DEFAULT_WORKSPACE_PAGE_SIZE } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { readApiBaseUrl } from '../runtimeConfig'
 import { buildAuthHeaders, getOAuthClient } from '../auth/tianxuanAuth'
 
@@ -291,7 +292,7 @@ export const dtpApi = {
     if (params.executorName) qs.set('executorName', params.executorName)
     if (params.operator) qs.set('operator', params.operator)
     qs.set('page', String(params.page ?? 1))
-    qs.set('size', String(params.size ?? 20))
+    qs.set('size', String(params.size ?? DEFAULT_WORKSPACE_PAGE_SIZE))
     return tianxuanRequestJson<DtpAuditPage>(`/api/v1/tianxuan/dtp/audit-events?${qs.toString()}`)
   },
 

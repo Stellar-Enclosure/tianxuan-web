@@ -1,5 +1,7 @@
 import { ReloadOutlined } from '@ant-design/icons'
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceTable,
@@ -42,7 +44,7 @@ export function K8sEventsPage() {
   const [keyword, setKeyword] = useState<string>('')
 
   const [pageNo, setPageNo] = useState<number>(1)
-  const [pageSize, setPageSize] = useState<number>(20)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_WORKSPACE_PAGE_SIZE)
 
   const nsQuery = useQuery({
     queryKey: ['tianxuan', 'k8s-namespaces'],
@@ -175,66 +177,91 @@ export function K8sEventsPage() {
         ariaLabel="Kubernetes 集群事件"
         preserveTableOnEmpty
         search={{
-          items: [
-            <Select
-              key="namespace"
-              style={{ width: '100%' }}
-              value={draftNamespace}
-              onChange={(v) => {
-                setDraftNamespace(v)
-                setNamespace(v)
-                setPageNo(1)
-              }}
-              options={[
-                { label: '全部受管命名空间', value: 'ALL' },
-                ...managedNamespaces.map((ns) => ({
-                  label: `命名空间: ${ns}`,
-                  value: ns,
-                })),
-              ]}
-            />,
-            <Select
-              key="type"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder="事件级别"
-              value={draftType || undefined}
-              onChange={(v) => {
-                const next = v ?? ''
-                setDraftType(next)
-                setType(next)
-                setPageNo(1)
-              }}
-              options={[...EVENT_TYPE_OPTIONS]}
-            />,
-            <Select
-              key="involvedKind"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder="资源类型"
-              value={draftInvolvedKind || undefined}
-              onChange={(v) => {
-                const next = v ?? ''
-                setDraftInvolvedKind(next)
-                setInvolvedKind(next)
-                setPageNo(1)
-              }}
-              options={[...INVOLVED_KIND_OPTIONS]}
-            />,
-            <Input
-              key="keyword"
-              allowClear
-              placeholder="搜索原因 / 对象名 / 消息关键字..."
-              value={draftKeyword}
-              onChange={(e) => {
-                const v = e.target.value
-                setDraftKeyword(v)
-                if (!v) {
-                  setKeyword('')
-                  setPageNo(1)
-                }
-              }}
-            />,
+          fields: [
+            {
+              key: 'namespace',
+              label: '命名空间',
+              control: (
+                <Select
+                  aria-label="命名空间"
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={draftNamespace}
+                  onChange={(v) => {
+                    setDraftNamespace(v)
+                    setNamespace(v)
+                    setPageNo(1)
+                  }}
+                  options={[
+                    { label: '全部受管命名空间', value: 'ALL' },
+                    ...managedNamespaces.map((ns) => ({
+                      label: ns,
+                      value: ns,
+                    })),
+                  ]}
+                />
+              ),
+            },
+            {
+              key: 'type',
+              label: '事件级别',
+              control: (
+                <Select
+                  aria-label="事件级别"
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={draftType || undefined}
+                  onChange={(v) => {
+                    const next = v ?? ''
+                    setDraftType(next)
+                    setType(next)
+                    setPageNo(1)
+                  }}
+                  options={[...EVENT_TYPE_OPTIONS]}
+                />
+              ),
+            },
+            {
+              key: 'involvedKind',
+              label: '资源类型',
+              control: (
+                <Select
+                  aria-label="资源类型"
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={draftInvolvedKind || undefined}
+                  onChange={(v) => {
+                    const next = v ?? ''
+                    setDraftInvolvedKind(next)
+                    setInvolvedKind(next)
+                    setPageNo(1)
+                  }}
+                  options={[...INVOLVED_KIND_OPTIONS]}
+                />
+              ),
+            },
+            {
+              key: 'keyword',
+              label: '关键字',
+              control: (
+                <Input
+                  aria-label="关键字"
+                  allowClear
+                  placeholder="原因 / 对象名 / 消息"
+                  value={draftKeyword}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setDraftKeyword(v)
+                    if (!v) {
+                      setKeyword('')
+                      setPageNo(1)
+                    }
+                  }}
+                />
+              ),
+            },
           ],
           loading: eventsQuery.isFetching,
           onSearch: () => {
@@ -286,7 +313,7 @@ export function K8sEventsPage() {
           pageSize,
           total: rows.length,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50, 100],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (nextPage, nextSize) => {
             if (nextSize !== pageSize) {
               setPageSize(nextSize)
