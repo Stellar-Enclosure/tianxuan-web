@@ -15,11 +15,9 @@ import {
   Input,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from 'antd'
-import type { ColumnsType } from 'antd/es/table'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { k8sApi, type K8sContainerSnapshot, type K8sPodSnapshot } from '../../api/k8sApi'
@@ -238,7 +236,7 @@ export function K8sPodsPage() {
     [namespaceFilterOptions],
   )
 
-  const containerColumns = (pod: K8sPodSnapshot): ColumnsType<K8sContainerSnapshot> => [
+  const containerColumns = (pod: K8sPodSnapshot): WorkspaceTableColumn<K8sContainerSnapshot>[] => [
     {
       title: '容器名',
       dataIndex: 'name',
@@ -472,26 +470,34 @@ export function K8sPodsPage() {
             </Descriptions>
 
             <Typography.Text strong>业务主容器 ({detailPod.containers.length})</Typography.Text>
-            <Table
-              size="small"
-              rowKey="name"
-              columns={containerColumns(detailPod)}
-              dataSource={detailPod.containers}
-              pagination={false}
-            />
+            <div style={{ height: 220, minWidth: 0 }}>
+              <WorkspaceTable<K8sContainerSnapshot>
+                size="small"
+                selectable={false}
+                showRowNumber={false}
+                scrollCacheKey="k8s-pod-containers"
+                rowKey="name"
+                columns={containerColumns(detailPod)}
+                dataSource={detailPod.containers}
+              />
+            </div>
 
             {(detailPod.initContainers?.length ?? 0) > 0 && (
               <>
                 <Typography.Text strong>
                   初始化容器 InitContainers ({detailPod.initContainers.length})
                 </Typography.Text>
-                <Table
-                  size="small"
-                  rowKey="name"
-                  columns={containerColumns(detailPod)}
-                  dataSource={detailPod.initContainers}
-                  pagination={false}
-                />
+                <div style={{ height: 220, minWidth: 0 }}>
+                  <WorkspaceTable<K8sContainerSnapshot>
+                    size="small"
+                    selectable={false}
+                    showRowNumber={false}
+                    scrollCacheKey="k8s-pod-init-containers"
+                    rowKey="name"
+                    columns={containerColumns(detailPod)}
+                    dataSource={detailPod.initContainers}
+                  />
+                </div>
               </>
             )}
           </Space>

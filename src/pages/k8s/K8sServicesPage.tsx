@@ -16,11 +16,9 @@ import {
   Input,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from 'antd'
-import type { ColumnsType } from 'antd/es/table'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -230,7 +228,7 @@ export function K8sServicesPage() {
     [namespaceFilterOptions],
   )
 
-  const endpointColumns: ColumnsType<K8sEndpointItem> = [
+  const endpointColumns: WorkspaceTableColumn<K8sEndpointItem>[] = [
     {
       title: 'Pod / Endpoint 名称',
       dataIndex: 'podName',
@@ -475,14 +473,18 @@ export function K8sServicesPage() {
               </Descriptions.Item>
             </Descriptions>
 
-            <Table
-              size="small"
-              rowKey={(ep) => `${ep.podUid || ep.podIp}:${ep.port}`}
-              columns={endpointColumns}
-              dataSource={selectedService.endpoints ?? []}
-              pagination={false}
-              locale={{ emptyText: '当前 Service 下暂无活跃 EndpointSlice 实例' }}
-            />
+            <div style={{ height: 340, minWidth: 0 }}>
+              <WorkspaceTable<K8sEndpointItem>
+                size="small"
+                selectable={false}
+                showRowNumber={false}
+                scrollCacheKey="k8s-service-endpoints"
+                rowKey={(ep) => `${ep.podUid || ep.podIp}:${ep.port}`}
+                columns={endpointColumns}
+                dataSource={selectedService.endpoints ?? []}
+                locale={{ emptyText: '当前 Service 下暂无活跃 EndpointSlice 实例' }}
+              />
+            </div>
           </Space>
         )}
       </Drawer>

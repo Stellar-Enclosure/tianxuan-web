@@ -5,6 +5,7 @@ import {
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceTable,
+  type WorkspaceSearchFieldConfig,
   type WorkspaceTableColumn,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useQuery } from '@tanstack/react-query'
@@ -12,21 +13,71 @@ import { Button, Input, Select, Space, Tag } from 'antd'
 import { useMemo, useState } from 'react'
 import { tianshuConfigApi, type TianshuOperationLogSummary } from '../../api/tianshuConfigApi'
 import { useAuth } from '../../auth/AuthContext'
+import {
+  TianshuScopeErrorAlert,
+  emptyTianshuScope,
+  useTianshuScopeState,
+  type TianshuScopeValue,
+} from '../../components/TianshuScopeFilter'
 import { formatLocalTime } from '../../lib/format'
 
 const OUTCOME_FILTER_OPTIONS = [
-  { label: 'SUCCESS', value: 'SUCCESS' },
-  { label: 'FAILURE', value: 'FAILURE' },
+  { label: 'SUCCEEDED', value: 'SUCCEEDED' },
+  { label: 'FAILED', value: 'FAILED' },
+  { label: 'PARTIAL_SUCCESS', value: 'PARTIAL_SUCCESS' },
+  { label: 'ACCEPTED', value: 'ACCEPTED' },
+  { label: 'REJECTED', value: 'REJECTED' },
+  { label: 'ROLLED_BACK', value: 'ROLLED_BACK' },
+  { label: 'UNKNOWN', value: 'UNKNOWN' },
 ] as const
 
+const SCOPE_MENU_CODES = [
+  'tianxuan.page.config.items',
+  'tianxuan.page.config.publishes',
+  'tianxuan.page.config.cache',
+  'tianxuan.page.config.instances',
+  'tianshu.page.bizs',
+  'tianshu.page.envs',
+  'tianshu.page.apps',
+  'tianshu.page.dashboard',
+] as const
+
+function outcomeTagColor(outcome: string): string {
+  switch (outcome) {
+    case 'SUCCEEDED':
+      return 'success'
+    case 'FAILED':
+    case 'REJECTED':
+      return 'error'
+    case 'PARTIAL_SUCCESS':
+    case 'ROLLED_BACK':
+      return 'warning'
+    case 'ACCEPTED':
+      return 'processing'
+    default:
+      return 'default'
+  }
+}
+
 export function OperationLogsPage() {
-  const { tenantId } = useAuth()
+  const { tenantId, pageCodes } = useAuth()
+  const canLoadTianshuScope =
+    pageCodes === undefined || SCOPE_MENU_CODES.some((code) => pageCodes.includes(code))
+
+  const [draftScope, setDraftScope] = useState<TianshuScopeValue>({ ...emptyTianshuScope })
   const [actionCode, setActionCode] = useState('')
   const [actorId, setActorId] = useState('')
   const [outcome, setOutcome] = useState('')
   const [submitted, setSubmitted] = useState<Record<string, string | undefined>>({})
   const [pageNo, setPageNo] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_WORKSPACE_PAGE_SIZE)
+
+  const scopeState = useTianshuScopeState({
+    value: draftScope,
+    onChange: setDraftScope,
+    includeNamespace: false,
+    enabled: canLoadTianshuScope,
+  })
 
   const logsQuery = useQuery({
     queryKey: ['tianxuan', 'tianshu-operation-logs', tenantId, submitted],
@@ -97,9 +148,9 @@ export function OperationLogsPage() {
         key: 'outcome',
         fieldType: 'enum',
         filterOptions: OUTCOME_FILTER_OPTIONS,
-        width: 115,
+        width: 145,
         render: (v: string) => (
-          <Tag color={v === 'SUCCESS' ? 'success' : 'error'} style={{ margin: 0 }}>
+          <Tag color={outcomeTagColor(v)} style={{ margin: 0 }}>
             {v}
           </Tag>
         ),
@@ -107,6 +158,52 @@ export function OperationLogsPage() {
     ],
     [],
   )
+
+  const scopeFields: WorkspaceSearchFieldConfig[] = canLoadTianshuScope
+    ? scopeState.fields
+    : [
+        {
+          key: 'bizCode',
+          label: '业务域',
+          control: (
+            <Input
+              aria-label="业务域"
+              allowClear
+              placeholder="请输入"
+              value={draftScope.bizCode}
+              onChange={(e) => setDraftScope((prev) => ({ ...prev, bizCode: e.target.value }))}
+            />
+          ),
+        },
+        {
+          key: 'env',
+          label: '环境',
+          control: (
+            <Input
+              aria-label="环境"
+              allowClear
+              placeholder="请输入"
+              value={draftScope.env}
+              onChange={(e) => setDraftScope((prev) => ({ ...prev, env: e.target.value }))}
+            />
+          ),
+        },
+        {
+          key: 'appCode',
+          label: '应用',
+          control: (
+            <Input
+              aria-label="应用"
+              allowClear
+              placeholder="请输入"
+              value={draftScope.appCode}
+              onChange={(e) => setDraftScope((prev) => ({ ...prev, appCode: e.target.value }))}
+            />
+          ),
+        },
+      ]
+
+  const hiddenActiveCount = [actionCode.trim(), actorId.trim()].filter(Boolean).length
 
   return (
     <div
@@ -120,11 +217,28 @@ export function OperationLogsPage() {
         overflow: 'hidden',
       }}
     >
+      {canLoadTianshuScope && <TianshuScopeErrorAlert scopeState={scopeState} />}
       <WorkspaceList
         ariaLabel="运行操作审计日志"
         preserveTableOnEmpty
         search={{
           fields: [
+            ...scopeFields,
+            {
+              key: 'outcome',
+              label: '结果状态',
+              control: (
+                <Select
+                  aria-label="结果状态"
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder="请选择"
+                  value={outcome || undefined}
+                  onChange={(v) => setOutcome(v ?? '')}
+                  options={[...OUTCOME_FILTER_OPTIONS]}
+                />
+              ),
+            },
             {
               key: 'actionCode',
               label: '动作编码',
@@ -151,25 +265,14 @@ export function OperationLogsPage() {
                 />
               ),
             },
-            {
-              key: 'outcome',
-              label: '结果状态',
-              control: (
-                <Select
-                  aria-label="结果状态"
-                  allowClear
-                  style={{ width: '100%' }}
-                  placeholder="请选择"
-                  value={outcome || undefined}
-                  onChange={(v) => setOutcome(v ?? '')}
-                  options={[...OUTCOME_FILTER_OPTIONS]}
-                />
-              ),
-            },
           ],
+          hiddenActiveCount,
           loading: logsQuery.isFetching,
           onSearch: () => {
             setSubmitted({
+              bizCode: draftScope.bizCode.trim() || undefined,
+              env: draftScope.env.trim() || undefined,
+              appCode: draftScope.appCode.trim() || undefined,
               actionCode: actionCode.trim() || undefined,
               actorId: actorId.trim() || undefined,
               outcome: outcome || undefined,
@@ -177,6 +280,7 @@ export function OperationLogsPage() {
             setPageNo(1)
           },
           onReset: () => {
+            setDraftScope({ ...emptyTianshuScope })
             setActionCode('')
             setActorId('')
             setOutcome('')

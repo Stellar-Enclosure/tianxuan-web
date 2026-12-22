@@ -2,18 +2,20 @@ import { ReloadOutlined, SyncOutlined } from '@ant-design/icons'
 import {
   DEFAULT_WORKSPACE_PAGE_SIZE,
   DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
+  WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceTable,
   type WorkspaceTableColumn,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Modal, Space, Tag, message } from 'antd'
+import { Button, Col, Modal, Row, Space, Tag, Typography, message } from 'antd'
 import { useMemo, useState } from 'react'
 import { tianshuConfigApi, type TianshuCacheCheckRow } from '../../api/tianshuConfigApi'
 import { useAuth } from '../../auth/AuthContext'
 import {
+  TianshuScopeErrorAlert,
   emptyTianshuScope,
-  useTianshuScopeSearchFields,
+  useTianshuScopeState,
   type TianshuScopeValue,
 } from '../../components/TianshuScopeFilter'
 
@@ -21,6 +23,13 @@ const MATCHED_FILTER_OPTIONS = [
   { label: '一致 (MATCHED)', value: 'true' },
   { label: '不一致 (DRIFT)', value: 'false' },
 ] as const
+
+function summarizeValue(val?: string | null): string {
+  if (val === null || val === undefined) return '缺失'
+  if (val === '') return '（空字符串）'
+  const compact = val.replace(/\s+/g, ' ').trim()
+  return compact.length > 64 ? `${compact.slice(0, 64)}… (${val.length} chars)` : compact
+}
 
 export function CachePage() {
   const { tenantId, allowsAction } = useAuth()
@@ -33,7 +42,7 @@ export function CachePage() {
   const [submitted, setSubmitted] = useState<TianshuScopeValue | null>(null)
   const [page, setPage] = useState({ pageNo: 1, pageSize: DEFAULT_WORKSPACE_PAGE_SIZE })
 
-  const scopeSearchFields = useTianshuScopeSearchFields({
+  const scopeState = useTianshuScopeState({
     value: draft,
     onChange: setDraft,
     includeNamespace: false,
@@ -115,8 +124,8 @@ export function CachePage() {
       },
       {
         title: '数据库版本',
-        dataIndex: 'dbVersion',
-        key: 'dbVersion',
+        dataIndex: 'databaseVersion',
+        key: 'databaseVersion',
         fieldType: 'number',
         align: 'right',
         width: 120,
@@ -125,8 +134,8 @@ export function CachePage() {
       },
       {
         title: 'Redis 缓存版本',
-        dataIndex: 'cacheVersion',
-        key: 'cacheVersion',
+        dataIndex: 'redisVersion',
+        key: 'redisVersion',
         fieldType: 'number',
         align: 'right',
         width: 135,
@@ -153,20 +162,26 @@ export function CachePage() {
           ),
       },
       {
-        title: 'DB 摘要',
-        dataIndex: 'dbChecksum',
-        key: 'dbChecksum',
+        title: '数据库内容预览',
+        dataIndex: 'databaseValue',
+        key: 'databaseValue',
         fieldType: 'text',
         mono: true,
-        width: 210,
+        width: 260,
+        render: (v?: string | null) => (
+          <WorkspaceEllipsisText value={summarizeValue(v)} mono />
+        ),
       },
       {
-        title: '缓存摘要',
-        dataIndex: 'cacheChecksum',
-        key: 'cacheChecksum',
+        title: 'Redis 内容预览',
+        dataIndex: 'redisValue',
+        key: 'redisValue',
         fieldType: 'text',
         mono: true,
-        width: 210,
+        width: 260,
+        render: (v?: string | null) => (
+          <WorkspaceEllipsisText value={summarizeValue(v)} mono />
+        ),
       },
     ],
     [],
@@ -186,11 +201,12 @@ export function CachePage() {
     >
       {contextHolder}
       {modalContextHolder}
+      <TianshuScopeErrorAlert scopeState={scopeState} />
       <WorkspaceList
         ariaLabel="配置缓存一致性"
         preserveTableOnEmpty
         search={{
-          fields: scopeSearchFields,
+          fields: scopeState.fields,
           searchLabel: '执行校验',
           loading: checkQuery.isFetching,
           onSearch: handleCheck,
@@ -240,10 +256,54 @@ export function CachePage() {
           <WorkspaceTable<TianshuCacheCheckRow>
             rowKey="resourceName"
             loading={submitted !== null && checkQuery.isLoading}
+            expandable={{
+              expandedRowRender: (row) => (
+                <Row gutter={12}>
+                  <Col xs={24} md={12}>
+                    <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                      PostgreSQL 已发布值 (v{row.databaseVersion ?? '—'})
+                    </Typography.Text>
+                    <pre
+                      style={{
+                        margin: 0,
+                        padding: 8,
+                        fontSize: 12,
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 4,
+                        maxHeight: 240,
+                        overflow: 'auto',
+                      }}
+                    >
+                      {row.databaseValue ?? '（缺失）'}
+                    </pre>
+                  </Col>
+                  <Col xs={24} md={12}>
+                    <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                      Redis 缓存值 (v{row.redisVersion ?? '—'})
+                    </Typography.Text>
+                    <pre
+                      style={{
+                        margin: 0,
+                        padding: 8,
+                        fontSize: 12,
+                        background: row.matched ? '#f8fafc' : '#fef2f2',
+                        border: `1px solid ${row.matched ? '#e2e8f0' : '#fecaca'}`,
+                        borderRadius: 4,
+                        maxHeight: 240,
+                        overflow: 'auto',
+                      }}
+                    >
+                      {row.redisValue ?? '（缺失）'}
+                    </pre>
+                  </Col>
+                </Row>
+              ),
+            }}
             locale={{
               emptyText:
                 submitted === null
-                  ? '请选择 业务域 / 环境 / 应用 并点击【执行校验】，对比 PostgreSQL 主库与 Redis Cluster 配置快照摘要'
+                  ? '请选择 业务域 / 环境 / 应用 并点击【执行校验】，对比 PostgreSQL 主库与 Redis Cluster 已发布配置内容与版本'
                   : '暂无缓存比对记录',
             }}
             columns={columns}

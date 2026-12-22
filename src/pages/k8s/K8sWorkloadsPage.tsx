@@ -22,7 +22,6 @@ import {
   Modal,
   Select,
   Space,
-  Table,
   Tabs,
   Tag,
   Typography,
@@ -555,100 +554,199 @@ export function K8sWorkloadsPage() {
                   key: 'pods',
                   label: `下属 Pods (${detailQuery.data?.pods.length ?? 0})`,
                   children: (
-                    <Table
-                      size="small"
-                      rowKey="uid"
-                      loading={detailQuery.isLoading}
-                      dataSource={detailQuery.data?.pods ?? []}
-                      pagination={false}
-                      columns={[
-                        {
-                          title: 'Pod 名称',
-                          dataIndex: 'name',
-                          render: (v: string) => <Typography.Text code>{v}</Typography.Text>,
-                        },
-                        {
-                          title: '状态',
-                          render: (_, p) => (
-                            <Tag color={p.ready ? 'success' : 'warning'}>
-                              {p.phase} ({p.readyContainers}/{p.totalContainers})
-                            </Tag>
-                          ),
-                        },
-                        { title: '节点 / IP', render: (_, p) => `${p.nodeName} / ${p.podIp}` },
-                        {
-                          title: '重启',
-                          render: (_, p) => (
-                            <Space size={4}>
-                              <span>{p.restartCount}</span>
-                              {p.lastTerminationReason && (
-                                <Tag color="error">{p.lastTerminationReason}</Tag>
-                              )}
-                            </Space>
-                          ),
-                        },
-                        {
-                          title: '日志',
-                          render: (_, p) => (
-                            <Button
-                              size="small"
-                              type="link"
-                              icon={<CodeOutlined />}
-                              onClick={() => setLogPod(p)}
-                            >
-                              实时日志
-                            </Button>
-                          ),
-                        },
-                      ]}
-                    />
+                    <div style={{ height: 340, minWidth: 0 }}>
+                      <WorkspaceTable
+                        size="small"
+                        selectable={false}
+                        showRowNumber={false}
+                        scrollCacheKey="k8s-workload-pods"
+                        rowKey="uid"
+                        loading={detailQuery.isLoading}
+                        dataSource={detailQuery.data?.pods ?? []}
+                        columns={[
+                          {
+                            title: 'Pod 名称',
+                            dataIndex: 'name',
+                            key: 'name',
+                            fieldType: 'text',
+                            width: 240,
+                            render: (v: string) => <WorkspaceEllipsisText value={v} code />,
+                          },
+                          {
+                            title: '状态',
+                            key: 'phase',
+                            fieldType: 'text',
+                            width: 150,
+                            filterValue: (p) => p.phase,
+                            sortValue: (p) => p.phase,
+                            render: (_, p) => (
+                              <Tag color={p.ready ? 'success' : 'warning'} style={{ margin: 0 }}>
+                                {p.phase} ({p.readyContainers}/{p.totalContainers})
+                              </Tag>
+                            ),
+                          },
+                          {
+                            title: '节点 / IP',
+                            key: 'nodeIp',
+                            fieldType: 'text',
+                            width: 200,
+                            filterValue: (p) => `${p.nodeName} / ${p.podIp}`,
+                            render: (_, p) => `${p.nodeName} / ${p.podIp}`,
+                          },
+                          {
+                            title: '重启',
+                            key: 'restartCount',
+                            fieldType: 'number',
+                            width: 120,
+                            sortValue: (p) => p.restartCount,
+                            filterValue: (p) => p.restartCount,
+                            render: (_, p) => (
+                              <Space size={4}>
+                                <span>{p.restartCount}</span>
+                                {p.lastTerminationReason && (
+                                  <Tag color="error" style={{ margin: 0 }}>{p.lastTerminationReason}</Tag>
+                                )}
+                              </Space>
+                            ),
+                          },
+                          {
+                            title: '日志',
+                            key: 'actions',
+                            isAction: true,
+                            width: 100,
+                            render: (_, p) => (
+                              <Button
+                                size="small"
+                                type="link"
+                                icon={<CodeOutlined />}
+                                onClick={() => setLogPod(p)}
+                              >
+                                实时日志
+                              </Button>
+                            ),
+                          },
+                        ]}
+                      />
+                    </div>
                   ),
                 },
                 {
                   key: 'replicasets',
                   label: `ReplicaSet 版本历史 (${detailQuery.data?.replicaSets.length ?? 0})`,
                   children: (
-                    <Table
-                      size="small"
-                      rowKey="name"
-                      loading={detailQuery.isLoading}
-                      dataSource={detailQuery.data?.replicaSets ?? []}
-                      pagination={false}
-                      columns={[
-                        { title: 'Revision', dataIndex: 'revision', width: 90, render: (v: string) => <Tag color="blue">#{v || '—'}</Tag> },
-                        { title: 'ReplicaSet', dataIndex: 'name', render: (v: string) => <Typography.Text code>{v}</Typography.Text> },
-                        { title: '副本 (Ready/Total)', width: 140, render: (_, r) => `${r.readyReplicas} / ${r.replicas}` },
-                        { title: '镜像', dataIndex: 'primaryImage', ellipsis: true },
-                        { title: '创建时间', dataIndex: 'createdAt', width: 165, render: (v: string) => formatLocalTime(v) },
-                      ]}
-                    />
+                    <div style={{ height: 340, minWidth: 0 }}>
+                      <WorkspaceTable
+                        size="small"
+                        selectable={false}
+                        showRowNumber={false}
+                        scrollCacheKey="k8s-workload-replicasets"
+                        rowKey="name"
+                        loading={detailQuery.isLoading}
+                        dataSource={detailQuery.data?.replicaSets ?? []}
+                        columns={[
+                          {
+                            title: 'Revision',
+                            dataIndex: 'revision',
+                            key: 'revision',
+                            fieldType: 'text',
+                            width: 90,
+                            render: (v: string) => <Tag color="blue" style={{ margin: 0 }}>#{v || '—'}</Tag>,
+                          },
+                          {
+                            title: 'ReplicaSet',
+                            dataIndex: 'name',
+                            key: 'name',
+                            fieldType: 'text',
+                            width: 240,
+                            render: (v: string) => <WorkspaceEllipsisText value={v} code />,
+                          },
+                          {
+                            title: '副本 (Ready/Total)',
+                            key: 'replicas',
+                            fieldType: 'number',
+                            width: 140,
+                            sortValue: (r) => r.readyReplicas,
+                            filterValue: (r) => r.readyReplicas,
+                            render: (_, r) => `${r.readyReplicas} / ${r.replicas}`,
+                          },
+                          {
+                            title: '镜像',
+                            dataIndex: 'primaryImage',
+                            key: 'primaryImage',
+                            fieldType: 'text',
+                            width: 240,
+                            render: (v: string) => <WorkspaceEllipsisText value={v} code />,
+                          },
+                          {
+                            title: '创建时间',
+                            dataIndex: 'createdAt',
+                            key: 'createdAt',
+                            fieldType: 'datetime',
+                            width: 165,
+                            render: (v: string) => <WorkspaceEllipsisText value={formatLocalTime(v)} mono />,
+                          },
+                        ]}
+                      />
+                    </div>
                   ),
                 },
                 {
                   key: 'events',
                   label: `关联 Events (${detailQuery.data?.events.length ?? 0})`,
                   children: (
-                    <Table
-                      size="small"
-                      rowKey="name"
-                      loading={detailQuery.isLoading}
-                      dataSource={detailQuery.data?.events ?? []}
-                      pagination={{ pageSize: 8 }}
-                      columns={[
-                        {
-                          title: '级别',
-                          dataIndex: 'type',
-                          width: 90,
-                          render: (t: string) => (
-                            <Tag color={t === 'Warning' ? 'error' : 'default'}>{t}</Tag>
-                          ),
-                        },
-                        { title: '原因', dataIndex: 'reason', width: 140 },
-                        { title: '对象', dataIndex: 'involvedName', width: 190, ellipsis: true },
-                        { title: '消息', dataIndex: 'message' },
-                        { title: '最近时间', dataIndex: 'lastTimestamp', width: 165, render: (v: string) => formatLocalTime(v) },
-                      ]}
-                    />
+                    <div style={{ height: 340, minWidth: 0 }}>
+                      <WorkspaceTable
+                        size="small"
+                        selectable={false}
+                        showRowNumber={false}
+                        scrollCacheKey="k8s-workload-events"
+                        rowKey="name"
+                        loading={detailQuery.isLoading}
+                        dataSource={detailQuery.data?.events ?? []}
+                        columns={[
+                          {
+                            title: '级别',
+                            dataIndex: 'type',
+                            key: 'type',
+                            fieldType: 'enum',
+                            width: 95,
+                            render: (t: string) => (
+                              <Tag color={t === 'Warning' ? 'error' : 'default'} style={{ margin: 0 }}>{t}</Tag>
+                            ),
+                          },
+                          {
+                            title: '原因',
+                            dataIndex: 'reason',
+                            key: 'reason',
+                            fieldType: 'text',
+                            width: 140,
+                          },
+                          {
+                            title: '对象',
+                            dataIndex: 'involvedName',
+                            key: 'involvedName',
+                            fieldType: 'text',
+                            width: 200,
+                            render: (v: string) => <WorkspaceEllipsisText value={v} code />,
+                          },
+                          {
+                            title: '消息',
+                            dataIndex: 'message',
+                            key: 'message',
+                            fieldType: 'text',
+                            width: 280,
+                          },
+                          {
+                            title: '最近时间',
+                            dataIndex: 'lastTimestamp',
+                            key: 'lastTimestamp',
+                            fieldType: 'datetime',
+                            width: 165,
+                            render: (v: string) => <WorkspaceEllipsisText value={formatLocalTime(v)} mono />,
+                          },
+                        ]}
+                      />
+                    </div>
                   ),
                 },
               ]}

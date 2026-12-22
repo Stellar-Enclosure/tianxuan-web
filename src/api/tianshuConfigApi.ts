@@ -66,10 +66,14 @@ export interface TianshuConfigVersion {
   id: string
   configId: string
   version: number
+  resourceName?: string
+  oldContent?: string | null
+  newContent?: string | null
   content: string
-  format: string
-  checksum: string
+  format?: string
+  checksum?: string
   changeType: string
+  changeReason?: string | null
   operator?: string | null
   createdAt?: string | null
 }
@@ -117,14 +121,11 @@ export interface TianshuWorkloadObservation {
 }
 
 export interface TianshuCacheCheckRow {
-  bizCode: string
-  env: string
-  appCode: string
   resourceName: string
-  dbVersion?: number | null
-  cacheVersion?: number | null
-  dbChecksum?: string | null
-  cacheChecksum?: string | null
+  databaseValue?: string | null
+  redisValue?: string | null
+  databaseVersion?: number | null
+  redisVersion?: number | null
   matched: boolean
 }
 
@@ -210,18 +211,35 @@ export const tianshuConfigApi = {
     return Array.isArray(res.data) ? (res.data as TianshuBizOption[]) : []
   },
 
-  listEnvs: async (tenantId: string, signal?: AbortSignal): Promise<TianshuEnvOption[]> => {
-    const res = await requestTianshuEnvelope('/api/v1/tianshu/envs', tenantId, { signal })
+  listEnvs: async (
+    tenantId: string,
+    paramsOrSignal?: { bizCode?: string; namespaceCode?: string } | AbortSignal,
+    maybeSignal?: AbortSignal,
+  ): Promise<TianshuEnvOption[]> => {
+    const isSignal = typeof AbortSignal !== 'undefined' && paramsOrSignal instanceof AbortSignal
+    const params =
+      isSignal || paramsOrSignal instanceof AbortSignal ? undefined : paramsOrSignal
+    const signal =
+      isSignal || paramsOrSignal instanceof AbortSignal ? paramsOrSignal : maybeSignal
+    const res = await requestTianshuEnvelope(
+      `/api/v1/tianshu/envs${params ? buildQs(params) : ''}`,
+      tenantId,
+      { signal },
+    )
     return Array.isArray(res.data) ? (res.data as TianshuEnvOption[]) : []
   },
 
   listApps: async (
     tenantId: string,
-    bizCode?: string,
+    bizCodeOrParams?: string | { bizCode?: string; namespaceCode?: string; env?: string },
     signal?: AbortSignal,
   ): Promise<TianshuAppOption[]> => {
+    const params =
+      typeof bizCodeOrParams === 'string'
+        ? { bizCode: bizCodeOrParams }
+        : (bizCodeOrParams ?? {})
     const res = await requestTianshuEnvelope(
-      `/api/v1/tianshu/apps${buildQs({ bizCode })}`,
+      `/api/v1/tianshu/apps${buildQs(params)}`,
       tenantId,
       { signal },
     )
@@ -295,32 +313,31 @@ export const tianshuConfigApi = {
   updateConfig: async (
     tenantId: string,
     id: string,
-    expectedVersion: number,
     body: {
-      bizCode: string
-      env: string
-      appCode: string
-      namespaceCode?: string
-      resourceName: string
       content: string
-      format: string
-      description?: string
+      changeReason?: string
+      currentVersion?: number
     },
   ): Promise<TianshuConfigItem> => {
     const res = await requestTianshuEnvelope(
-      `/api/v1/tianshu/configs/${encodeURIComponent(id)}${buildQs({ expectedVersion })}`,
+      `/api/v1/tianshu/configs/${encodeURIComponent(id)}`,
       tenantId,
       {
         method: 'PUT',
-        body: JSON.stringify(body),
+        body: JSON.stringify({
+          id,
+          content: body.content,
+          changeReason: body.changeReason,
+          currentVersion: body.currentVersion,
+        }),
       },
     )
     return normalizeConfigItem((res.data ?? {}) as Record<string, unknown>)
   },
 
-  deleteConfig: async (tenantId: string, id: string, expectedVersion: number): Promise<void> => {
+  deleteConfig: async (tenantId: string, id: string, reason = 'delete config'): Promise<void> => {
     await requestTianshuEnvelope(
-      `/api/v1/tianshu/configs/${encodeURIComponent(id)}${buildQs({ expectedVersion })}`,
+      `/api/v1/tianshu/configs/${encodeURIComponent(id)}${buildQs({ reason })}`,
       tenantId,
       { method: 'DELETE' },
     )
@@ -338,8 +355,17 @@ export const tianshuConfigApi = {
       tenantId,
       { signal },
     )
+    const rawRecords = Array.isArray(res.records) ? (res.records as Record<string, unknown>[]) : []
     return {
-      records: Array.isArray(res.records) ? (res.records as TianshuConfigVersion[]) : [],
+      records: rawRecords.map((raw) => {
+        const newContent = typeof raw.newContent === 'string' ? raw.newContent : undefined
+        const legacyContent = typeof raw.content === 'string' ? raw.content : undefined
+        return {
+          ...(raw as unknown as TianshuConfigVersion),
+          newContent: newContent ?? null,
+          content: newContent ?? legacyContent ?? '',
+        }
+      }),
       page: (res.page as TianshuPageMeta) ?? {
         total: 0,
         pageNo,
@@ -354,15 +380,15 @@ export const tianshuConfigApi = {
   rollbackConfig: async (
     tenantId: string,
     configId: string,
-    targetVersion: number,
-    expectedVersion: number,
+    version: number,
+    reason?: string,
   ): Promise<TianshuConfigItem> => {
     const res = await requestTianshuEnvelope(
       `/api/v1/tianshu/configs/${encodeURIComponent(configId)}/rollback`,
       tenantId,
       {
         method: 'POST',
-        body: JSON.stringify({ targetVersion, expectedVersion }),
+        body: JSON.stringify({ configId, version, reason }),
       },
     )
     return normalizeConfigItem((res.data ?? {}) as Record<string, unknown>)
@@ -437,35 +463,21 @@ export const tianshuConfigApi = {
     params: { bizCode: string; env: string; appCode: string; pageNo: number; pageSize: number },
     signal?: AbortSignal,
   ): Promise<TianshuPageResult<TianshuWorkloadObservation>> => {
-    try {
-      const res = await requestTianshuEnvelope(
-        `/api/v1/tianshu/instances/page${buildQs(params)}`,
-        tenantId,
-        { signal },
-      )
-      return {
-        records: Array.isArray(res.records) ? (res.records as TianshuWorkloadObservation[]) : [],
-        page: (res.page as TianshuPageMeta) ?? {
-          total: 0,
-          pageNo: params.pageNo,
-          pageSize: params.pageSize,
-          pages: 0,
-          hasNext: false,
-          hasPrevious: false,
-        },
-      }
-    } catch {
-      return {
-        records: [],
-        page: {
-          total: 0,
-          pageNo: params.pageNo,
-          pageSize: params.pageSize,
-          pages: 0,
-          hasNext: false,
-          hasPrevious: false,
-        },
-      }
+    const res = await requestTianshuEnvelope(
+      `/api/v1/tianshu/instances/page${buildQs(params)}`,
+      tenantId,
+      { signal },
+    )
+    return {
+      records: Array.isArray(res.records) ? (res.records as TianshuWorkloadObservation[]) : [],
+      page: (res.page as TianshuPageMeta) ?? {
+        total: 0,
+        pageNo: params.pageNo,
+        pageSize: params.pageSize,
+        pages: 0,
+        hasNext: false,
+        hasPrevious: false,
+      },
     }
   },
 

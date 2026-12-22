@@ -18,6 +18,7 @@ import { K8sEventsPage } from './k8s/K8sEventsPage'
 import { K8sPodsPage } from './k8s/K8sPodsPage'
 import { K8sServicesPage } from './k8s/K8sServicesPage'
 import { K8sWorkloadsPage } from './k8s/K8sWorkloadsPage'
+import { SystemLogsPage } from './logs/SystemLogsPage'
 
 const jsonResponse = (body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -54,6 +55,7 @@ const LIST_PAGES: ReadonlyArray<{ name: string; element: ReactElement; path: str
   { name: 'K8sPodsPage', element: <K8sPodsPage />, path: '/k8s/pods' },
   { name: 'K8sServicesPage', element: <K8sServicesPage />, path: '/k8s/services' },
   { name: 'K8sWorkloadsPage', element: <K8sWorkloadsPage />, path: '/k8s/workloads' },
+  { name: 'SystemLogsPage', element: <SystemLogsPage />, path: '/logs' },
 ]
 
 describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
@@ -97,6 +99,25 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
         }
         if (url.includes('/k8s/namespaces')) {
           return Promise.resolve(jsonResponse(['ziwei-test', 'data-test']))
+        }
+        if (url.includes('/logs/facets')) {
+          return Promise.resolve(jsonResponse({
+            lokiConnected: true,
+            namespaces: ['ziwei-test', 'data-test'],
+            pods: ['tianxuan-service-0'],
+            containers: ['application'],
+          }))
+        }
+        if (url.includes('/logs/query')) {
+          return Promise.resolve(jsonResponse({
+            lokiConnected: true,
+            statusMessage: 'Grafana Loki',
+            entries: [],
+            volumeBuckets: [],
+            windowTotalCount: 0,
+            windowErrorCount: 0,
+            windowWarnCount: 0,
+          }))
         }
         if (url.includes('/tianshu/') && url.includes('/page')) {
           return Promise.resolve(
@@ -172,5 +193,219 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
     renderPage(<PublishTasksPage />, '/publish-tasks')
     expect(await screen.findByText('展开 (1)')).toBeInTheDocument()
     expect(screen.getByText('业务域')).toBeInTheDocument()
+  })
+
+  it('surfaces Tianshu scope selector errors cleanly instead of showing silent empty dropdowns', async () => {
+    vi.stubGlobal('fetch', vi.fn((input) => {
+      const url = String(input)
+      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, superAdmin: true, username: 'tester', subscribedApps: ['tianxuan'] },
+      }))
+      if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, username: 'tester', pageCodes: tianxuanWorkbenchRoutes.map(r => r.pageId), actionCodes: [] },
+      }))
+      if (url.includes('/tianshu/api/v1/tianshu/bizs')) {
+        return Promise.resolve(new Response(JSON.stringify({ success: false, message: 'upstream unavailable' }), { status: 503 }))
+      }
+      if (url.includes('/tianshu/')) return Promise.resolve(jsonResponse({ success: true, data: [] }))
+      return Promise.resolve(jsonResponse([]))
+    }))
+    renderPage(<CachePage />, '/cache')
+    expect(await screen.findByText(/天枢作用域筛选项加载失败：upstream unavailable/)).toBeInTheDocument()
+  })
+
+  it('renders backend DdcCacheCheckRow fields (databaseVersion, redisVersion, databaseValue, redisValue) on CachePage', async () => {
+    vi.stubGlobal('fetch', vi.fn((input) => {
+      const url = String(input)
+      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, superAdmin: true, username: 'tester', subscribedApps: ['tianxuan'] },
+      }))
+      if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, username: 'tester', pageCodes: tianxuanWorkbenchRoutes.map(r => r.pageId), actionCodes: [] },
+      }))
+      if (url.includes('/tianshu/api/v1/tianshu/bizs')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [{ id: '1', bizCode: 'ziwei', bizName: '紫微', enabled: true }] }))
+      }
+      if (url.includes('/tianshu/api/v1/tianshu/envs')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [{ id: '1', envCode: 'test', envName: '测试', enabled: true }] }))
+      }
+      if (url.includes('/tianshu/api/v1/tianshu/apps')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [{ id: '1', bizCode: 'ziwei', appCode: 'demo', appName: '演示', enabled: true }] }))
+      }
+      if (url.includes('/tianshu/api/v1/tianshu/cache/check/page')) {
+        return Promise.resolve(jsonResponse({
+          success: true,
+          records: [{
+            resourceName: 'application.yml',
+            databaseValue: 'server:\n  port: 8080',
+            redisValue: 'server:\n  port: 9090',
+            databaseVersion: 5,
+            redisVersion: 4,
+            matched: false,
+          }],
+          page: { total: 1, pageNo: 1, pageSize: 50, pages: 1, hasNext: false, hasPrevious: false },
+        }))
+      }
+      return Promise.resolve(jsonResponse([]))
+    }))
+    renderPage(<CachePage />, '/cache')
+
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: '业务域' }))
+    fireEvent.click(await screen.findByText('紫微 (ziwei)'))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '环境' }))
+    fireEvent.click(await screen.findByText('测试 (test)'))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '应用' }))
+    fireEvent.click(await screen.findByText('演示 (demo)'))
+    fireEvent.click(screen.getByRole('button', { name: /执行校验/ }))
+
+    expect(await screen.findByText('application.yml')).toBeInTheDocument()
+    expect(screen.getByText('v5')).toBeInTheDocument()
+    expect(screen.getByText('v4')).toBeInTheDocument()
+    expect(screen.getByText(/port: 8080/)).toBeInTheDocument()
+    expect(screen.getByText(/port: 9090/)).toBeInTheDocument()
+    expect(screen.getByText('不一致 (DRIFT)')).toBeInTheDocument()
+  })
+
+  it('uses backend config update/delete/rollback/version payloads on ConfigsPage', async () => {
+    const calls: Array<{ url: string; method: string; body?: string }> = []
+    vi.stubGlobal('fetch', vi.fn((input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      calls.push({ url, method, body: typeof init?.body === 'string' ? init.body : undefined })
+      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, superAdmin: true, username: 'tester', subscribedApps: ['tianxuan'] },
+      }))
+      if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, username: 'tester', pageCodes: tianxuanWorkbenchRoutes.map(r => r.pageId), actionCodes: ['tianxuan:config:write', 'tianxuan:config:publish'] },
+      }))
+      if (url.includes('/configs/page')) {
+        return Promise.resolve(jsonResponse({
+          success: true,
+          records: [{
+            id: 'cfg-1',
+            bizCode: 'ziwei',
+            env: 'test',
+            appCode: 'demo',
+            resourceName: 'app.yml',
+            content: 'a: 1',
+            format: 'YAML',
+            currentVersion: 3,
+          }],
+          page: { total: 1, pageNo: 1, pageSize: 50, pages: 1, hasNext: false, hasPrevious: false },
+        }))
+      }
+      if (url.includes('/configs/cfg-1/versions/page')) {
+        return Promise.resolve(jsonResponse({
+          success: true,
+          records: [{
+            id: 'ver-1',
+            configId: 'cfg-1',
+            version: 2,
+            newContent: 'a: 0',
+            changeType: 'UPDATE',
+            changeReason: 'init change',
+          }],
+          page: { total: 1, pageNo: 1, pageSize: 50, pages: 1, hasNext: false, hasPrevious: false },
+        }))
+      }
+      if (url.includes('/configs/cfg-1/rollback')) {
+        return Promise.resolve(jsonResponse({
+          success: true,
+          data: { id: 'cfg-1', bizCode: 'ziwei', env: 'test', appCode: 'demo', resourceName: 'app.yml', content: 'a: 0', format: 'YAML', currentVersion: 4 },
+        }))
+      }
+      if (url.includes('/tianshu/')) return Promise.resolve(jsonResponse({ success: true, data: [] }))
+      return Promise.resolve(jsonResponse([]))
+    }))
+
+    renderPage(<ConfigsPage />, '/configs')
+    expect(await screen.findByText('app.yml')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /版本/ }))
+    expect(await screen.findByText('init change')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: /回滚至此版/ }))
+    await waitFor(() => {
+      const rollbackCall = calls.find((c) => c.url.includes('/configs/cfg-1/rollback') && c.method === 'POST')
+      expect(rollbackCall?.body).toBe(JSON.stringify({ configId: 'cfg-1', version: 2, reason: 'rollback to v2 from tianxuan' }))
+    })
+  })
+
+  it('surfaces HTTP 503 errors on InstancesPage instead of returning empty records silently', async () => {
+    vi.stubGlobal('fetch', vi.fn((input) => {
+      const url = String(input)
+      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, superAdmin: true, username: 'tester', subscribedApps: ['tianxuan'] },
+      }))
+      if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, username: 'tester', pageCodes: tianxuanWorkbenchRoutes.map(r => r.pageId), actionCodes: [] },
+      }))
+      if (url.includes('/tianshu/api/v1/tianshu/bizs')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [{ id: '1', bizCode: 'ziwei', bizName: '紫微', enabled: true }] }))
+      }
+      if (url.includes('/tianshu/api/v1/tianshu/envs')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [{ id: '1', envCode: 'test', envName: '测试', enabled: true }] }))
+      }
+      if (url.includes('/tianshu/api/v1/tianshu/apps')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [{ id: '1', bizCode: 'ziwei', appCode: 'demo', appName: '演示', enabled: true }] }))
+      }
+      if (url.includes('/tianshu/api/v1/tianshu/instances/page')) {
+        return Promise.resolve(new Response(JSON.stringify({ success: false, message: 'service unavailable 503' }), { status: 503 }))
+      }
+      return Promise.resolve(jsonResponse([]))
+    }))
+
+    renderPage(<InstancesPage />, '/instances')
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: '业务域' }))
+    fireEvent.click(await screen.findByText('紫微 (ziwei)'))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '环境' }))
+    fireEvent.click(await screen.findByText('测试 (test)'))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '应用' }))
+    fireEvent.click(await screen.findByText('演示 (demo)'))
+    fireEvent.click(screen.getByRole('button', { name: /查询/ }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /重\s*试/ })).toBeInTheDocument()
+  })
+
+  it('uses backend OperationLogOutcomeEnum values and Tianshu scope params on OperationLogsPage', async () => {
+    const requestedUrls: string[] = []
+    vi.stubGlobal('fetch', vi.fn((input) => {
+      const url = String(input)
+      requestedUrls.push(url)
+      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, superAdmin: true, username: 'tester', subscribedApps: ['tianxuan'] },
+      }))
+      if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, username: 'tester', pageCodes: tianxuanWorkbenchRoutes.map(r => r.pageId), actionCodes: [] },
+      }))
+      if (url.includes('/tianshu/api/v1/tianshu/bizs')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [{ id: '1', bizCode: 'ziwei', bizName: '紫微', enabled: true }] }))
+      }
+      if (url.includes('/tianshu/api/v1/tianshu/operation-logs/page')) {
+        return Promise.resolve(jsonResponse({ success: true, data: { records: [] } }))
+      }
+      if (url.includes('/tianshu/')) return Promise.resolve(jsonResponse({ success: true, data: [] }))
+      return Promise.resolve(jsonResponse([]))
+    }))
+
+    renderPage(<OperationLogsPage />, '/operation-logs')
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: '业务域' }))
+    fireEvent.click(await screen.findByText('紫微 (ziwei)'))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '结果状态' }))
+    const outcomeMatches = await screen.findAllByText('SUCCEEDED')
+    const clickableOption =
+      outcomeMatches.find((el) => el.classList.contains('ant-select-item-option-content')) ??
+      outcomeMatches[outcomeMatches.length - 1]
+    fireEvent.click(clickableOption)
+    fireEvent.click(screen.getByRole('button', { name: /查询/ }))
+
+    await waitFor(() => {
+      expect(
+        requestedUrls.some(
+          (u) =>
+            u.includes('/operation-logs/page') &&
+            u.includes('bizCode=ziwei') &&
+            u.includes('outcome=SUCCEEDED'),
+        ),
+      ).toBe(true)
+    })
   })
 })

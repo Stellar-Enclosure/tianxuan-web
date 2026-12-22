@@ -12,7 +12,12 @@ import {
   ThunderboltOutlined,
   WarningOutlined,
 } from '@ant-design/icons'
-import { DashboardLoading, useEmbeddedWorkbench } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import {
+  DashboardLoading,
+  WorkspaceTable,
+  useEmbeddedWorkbench,
+  type WorkspaceTableColumn,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useQuery } from '@tanstack/react-query'
 import {
   Alert,
@@ -27,12 +32,10 @@ import {
   Space,
   Statistic,
   Switch,
-  Table,
   Tag,
   Tooltip,
   Typography,
 } from 'antd'
-import type { ColumnsType } from 'antd/es/table'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -197,7 +200,7 @@ export function DashboardPage() {
   const workloadHealthPct =
     totalWorkloads > 0 ? Math.round((readyWorkloads * 100) / totalWorkloads) : 100
 
-  const namespaceColumns: ColumnsType<K8sNamespaceSummary> = [
+  const namespaceColumns: WorkspaceTableColumn<K8sNamespaceSummary>[] = [
     {
       title: isEn ? 'Namespace' : '命名空间',
       dataIndex: 'namespace',
@@ -284,7 +287,7 @@ export function DashboardPage() {
     },
   ]
 
-  const hotExecutorColumns: ColumnsType<DtpHotExecutorItem> = [
+  const hotExecutorColumns: WorkspaceTableColumn<DtpHotExecutorItem>[] = [
     {
       title: isEn ? 'Application / Executor' : '应用 / 执行器',
       key: 'name',
@@ -365,7 +368,7 @@ export function DashboardPage() {
     },
   ]
 
-  const anomalyColumns: ColumnsType<K8sAnomalyItem> = [
+  const anomalyColumns: WorkspaceTableColumn<K8sAnomalyItem>[] = [
     {
       title: isEn ? 'Resource' : '资源对象',
       key: 'obj',
@@ -412,7 +415,7 @@ export function DashboardPage() {
     },
   ]
 
-  const auditColumns: ColumnsType<DtpAuditRecord> = [
+  const auditColumns: WorkspaceTableColumn<DtpAuditRecord>[] = [
     {
       title: isEn ? 'Time' : '时间',
       dataIndex: 'occurredAt',
@@ -984,14 +987,18 @@ export function DashboardPage() {
             </Space>
           }
         >
-          <Table
-            size="small"
-            rowKey="namespace"
-            loading={k8sOverviewQuery.isLoading}
-            columns={namespaceColumns}
-            dataSource={k8s?.namespaceBreakdown ?? []}
-            pagination={false}
-          />
+          <div style={{ height: 240, minWidth: 0 }}>
+            <WorkspaceTable<K8sNamespaceSummary>
+              size="small"
+              selectable={false}
+              showRowNumber={false}
+              scrollCacheKey="dashboard-namespaces"
+              rowKey="namespace"
+              loading={k8sOverviewQuery.isLoading}
+              columns={namespaceColumns}
+              dataSource={k8s?.namespaceBreakdown ?? []}
+            />
+          </div>
         </Card>
       )}
 
@@ -1007,19 +1014,23 @@ export function DashboardPage() {
             }
             style={{ marginBottom: 16 }}
           >
-            <Table
-              size="small"
-              rowKey={(r) => `${r.appName}:${r.instanceId}:${r.executorName}`}
-              loading={dtpOverviewQuery.isLoading}
-              columns={hotExecutorColumns}
-              dataSource={dtp?.hotExecutors ?? []}
-              pagination={false}
-              locale={{
-                emptyText: isEn
-                  ? 'No active thread pool telemetry snapshots yet'
-                  : '当前暂无活跃线程池快照数据',
-              }}
-            />
+            <div style={{ height: 260, minWidth: 0 }}>
+              <WorkspaceTable<DtpHotExecutorItem>
+                size="small"
+                selectable={false}
+                showRowNumber={false}
+                scrollCacheKey="dashboard-hot-executors"
+                rowKey={(r) => `${r.appName}:${r.instanceId}:${r.executorName}`}
+                loading={dtpOverviewQuery.isLoading}
+                columns={hotExecutorColumns}
+                dataSource={dtp?.hotExecutors ?? []}
+                locale={{
+                  emptyText: isEn
+                    ? 'No active thread pool telemetry snapshots yet'
+                    : '当前暂无活跃线程池快照数据',
+                }}
+              />
+            </div>
           </Card>
         </Col>
 
@@ -1039,19 +1050,23 @@ export function DashboardPage() {
                 </Button>
               }
             >
-              <Table
-                size="small"
-                rowKey={(a) => `${a.namespace}:${a.kind}:${a.name}`}
-                loading={k8sOverviewQuery.isLoading}
-                columns={anomalyColumns}
-                dataSource={k8s?.anomalies ?? []}
-                pagination={{ pageSize: 5, hideOnSinglePage: true }}
-                locale={{
-                  emptyText: isEn
-                    ? 'All workloads and pods across managed namespaces are healthy and Ready'
-                    : '受管命名空间所有工作负载与 Pod 均处于健康就绪态',
-                }}
-              />
+              <div style={{ height: 260, minWidth: 0 }}>
+                <WorkspaceTable<K8sAnomalyItem>
+                  size="small"
+                  selectable={false}
+                  showRowNumber={false}
+                  scrollCacheKey="dashboard-anomalies"
+                  rowKey={(a) => `${a.namespace}:${a.kind}:${a.name}`}
+                  loading={k8sOverviewQuery.isLoading}
+                  columns={anomalyColumns}
+                  dataSource={k8s?.anomalies ?? []}
+                  locale={{
+                    emptyText: isEn
+                      ? 'All workloads and pods across managed namespaces are healthy and Ready'
+                      : '受管命名空间所有工作负载与 Pod 均处于健康就绪态',
+                  }}
+                />
+              </div>
             </Card>
           </Col>
         )}
@@ -1065,16 +1080,20 @@ export function DashboardPage() {
             : '近期运行治理审计动态（DTP 线程池调参 & K8s 运维动作）'
         }
       >
-        <Table
-          size="small"
-          rowKey={(r, idx) => String(r.id ?? r.eventId ?? idx)}
-          columns={auditColumns}
-          dataSource={dtp?.recentAudits ?? []}
-          pagination={false}
-          locale={{
-            emptyText: isEn ? 'No governance audit records yet' : '暂无治理变更审计记录',
-          }}
-        />
+        <div style={{ height: 260, minWidth: 0 }}>
+          <WorkspaceTable<DtpAuditRecord>
+            size="small"
+            selectable={false}
+            showRowNumber={false}
+            scrollCacheKey="dashboard-recent-audits"
+            rowKey={(r, idx) => String(r.id ?? r.eventId ?? idx)}
+            columns={auditColumns}
+            dataSource={dtp?.recentAudits ?? []}
+            locale={{
+              emptyText: isEn ? 'No governance audit records yet' : '暂无治理变更审计记录',
+            }}
+          />
+        </div>
       </Card>
       </DashboardLoading>
     </div>

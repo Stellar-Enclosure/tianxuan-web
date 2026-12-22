@@ -14,8 +14,9 @@ import { useSearchParams } from 'react-router-dom'
 import { tianshuConfigApi, type TianshuPublishTask } from '../../api/tianshuConfigApi'
 import { useAuth } from '../../auth/AuthContext'
 import {
+  TianshuScopeErrorAlert,
   emptyTianshuScope,
-  useTianshuScopeSearchFields,
+  useTianshuScopeState,
   type TianshuScopeValue,
 } from '../../components/TianshuScopeFilter'
 import { formatLocalTime } from '../../lib/format'
@@ -49,7 +50,7 @@ export function PublishTasksPage() {
   })
   const [page, setPage] = useState({ pageNo: 1, pageSize: DEFAULT_WORKSPACE_PAGE_SIZE })
 
-  const scopeSearchFields = useTianshuScopeSearchFields({
+  const scopeState = useTianshuScopeState({
     value: draftScope,
     onChange: setDraftScope,
     includeNamespace: false,
@@ -199,12 +200,13 @@ export function PublishTasksPage() {
       }}
     >
       {contextHolder}
+      <TianshuScopeErrorAlert scopeState={scopeState} />
       <WorkspaceList
         ariaLabel="配置发布任务"
         preserveTableOnEmpty
         search={{
           fields: [
-            ...scopeSearchFields,
+            ...scopeState.fields,
             {
               key: 'status',
               label: '发布状态',

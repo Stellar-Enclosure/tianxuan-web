@@ -13,8 +13,9 @@ import { useMemo, useState } from 'react'
 import { tianshuConfigApi, type TianshuWorkloadObservation } from '../../api/tianshuConfigApi'
 import { useAuth } from '../../auth/AuthContext'
 import {
+  TianshuScopeErrorAlert,
   emptyTianshuScope,
-  useTianshuScopeSearchFields,
+  useTianshuScopeState,
   type TianshuScopeValue,
 } from '../../components/TianshuScopeFilter'
 import { formatLocalTime } from '../../lib/format'
@@ -32,7 +33,7 @@ export function InstancesPage() {
   const [submitted, setSubmitted] = useState<TianshuScopeValue | null>(null)
   const [page, setPage] = useState({ pageNo: 1, pageSize: DEFAULT_WORKSPACE_PAGE_SIZE })
 
-  const scopeSearchFields = useTianshuScopeSearchFields({
+  const scopeState = useTianshuScopeState({
     value: draft,
     onChange: setDraft,
     includeNamespace: false,
@@ -154,11 +155,12 @@ export function InstancesPage() {
       }}
     >
       {contextHolder}
+      <TianshuScopeErrorAlert scopeState={scopeState} />
       <WorkspaceList
         ariaLabel="配置客户端工作负载实例"
         preserveTableOnEmpty
         search={{
-          fields: scopeSearchFields,
+          fields: scopeState.fields,
           loading: instancesQuery.isFetching,
           onSearch: handleSearch,
           onReset: handleReset,
