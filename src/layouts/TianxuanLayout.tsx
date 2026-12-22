@@ -27,13 +27,14 @@ import { useAuth } from '../auth/AuthContext'
 import { useTianxuanLocale } from '../i18n/locale'
 import { OpsPanelKeepAlivePool } from '../pages/ops/OpsPanelKeepAliveStage'
 import { findOpsPanelByPath, OPS_PANELS } from '../workbench/opsPanels'
+import { canAccessTianxuanRoute, matchTianxuanRoute } from '../workbench/routes'
 
 interface WujieRuntimeWindow extends Window {
   $wujie?: { props?: { embedded?: boolean; workbenchHost?: unknown } }
 }
 
 export function TianxuanLayout() {
-  const { identity, tenantCode, tenantId, canAccessK8s, canAccessAgentObservations, logout } = useAuth()
+  const { identity, tenantCode, tenantId, canAccessK8s, canAccessAgentObservations, pageCodes, logout } = useAuth()
   const { isEn, toggleLocale, t } = useTianxuanLocale()
   const location = useLocation()
   const activeOpsPanel = findOpsPanelByPath(location.pathname)
@@ -169,8 +170,16 @@ export function TianxuanLayout() {
         ],
       },
     )
-    return groups
-  }, [canAccessAgentObservations, canAccessK8s, isEn])
+    const filter = (item: EnterpriseNavigationItem): EnterpriseNavigationItem[] => {
+      if (item.children) {
+        const children = item.children.flatMap(filter)
+        return children.length ? [{ ...item, children }] : []
+      }
+      const route = item.path && matchTianxuanRoute(item.path)
+      return route && canAccessTianxuanRoute(route, canAccessK8s, canAccessAgentObservations, pageCodes) ? [item] : []
+    }
+    return groups.flatMap(filter)
+  }, [canAccessAgentObservations, canAccessK8s, isEn, pageCodes])
 
   const wujieProps = (window as WujieRuntimeWindow).$wujie?.props
   const workbenchMode = wujieProps?.workbenchHost !== undefined

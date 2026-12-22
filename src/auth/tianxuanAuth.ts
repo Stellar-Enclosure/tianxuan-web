@@ -35,6 +35,8 @@ export interface TianquanSessionProfile {
   readonly username: string
   readonly displayName: string
   readonly subscribedApps: readonly string[]
+  readonly pageCodes?: readonly string[]
+  readonly actionCodes?: readonly string[]
   readonly canAccessAgentObservations: boolean
   readonly canReadAgentObservationContent: boolean
 }
@@ -233,7 +235,7 @@ export async function loadTianquanSessionProfile(
   const displayName = (me.realName || me.username || '系统用户').trim()
   const agentPermissions = superAdmin
     ? { canAccessAgentObservations: true, canReadAgentObservationContent: true }
-    : await loadAgentObservationPermissions(token, String(me.tenantId), username, signal)
+    : await loadTianxuanPermissions(token, String(me.tenantId), username, signal)
 
   return {
     tenantId: String(me.tenantId),
@@ -246,13 +248,13 @@ export async function loadTianquanSessionProfile(
   }
 }
 
-async function loadAgentObservationPermissions(
+async function loadTianxuanPermissions(
   token: string,
   tenantId: string,
   username: string,
   signal?: AbortSignal,
-): Promise<Pick<TianquanSessionProfile, 'canAccessAgentObservations' | 'canReadAgentObservationContent'>> {
-  const denied = { canAccessAgentObservations: false, canReadAgentObservationContent: false }
+): Promise<Pick<TianquanSessionProfile, 'pageCodes' | 'actionCodes' | 'canAccessAgentObservations' | 'canReadAgentObservationContent'>> {
+  const denied = { pageCodes: [], actionCodes: [], canAccessAgentObservations: false, canReadAgentObservationContent: false }
   try {
     const response = await globalThis.fetch('/tianquan/api/v1/tianquan/me/data-scope?appCode=tianxuan', {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
@@ -272,13 +274,15 @@ async function loadAgentObservationPermissions(
     ) return denied
     const canAccessAgentObservations = scope.pageCodes.includes(AGENT_OBSERVATION_PAGE_CODE)
     return {
+      pageCodes: scope.pageCodes,
+      actionCodes: Array.isArray(scope.actionCodes) ? scope.actionCodes : [],
       canAccessAgentObservations,
       canReadAgentObservationContent: canAccessAgentObservations
         && Array.isArray(scope.actionCodes)
         && scope.actionCodes.includes(AGENT_OBSERVATION_CONTENT_ACTION),
     }
   } catch {
-    // Other Tianxuan pages retain their existing access policy if this scope lookup fails.
+    // A failed scope lookup grants no Tianquan page or action.
     return denied
   }
 }

@@ -135,7 +135,7 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
   },
   // 5. 动态配置与运行治理
   {
-    pageId: 'tianxuan.page.configs',
+    pageId: 'tianxuan.page.config.items',
     pattern: '/configs',
     label: '动态配置资源',
     labelEn: 'Dynamic Configurations',
@@ -144,7 +144,7 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
     groupLabelEn: 'Dynamic Config & Instances',
   },
   {
-    pageId: 'tianxuan.page.publishTasks',
+    pageId: 'tianxuan.page.config.publishes',
     pattern: '/publish-tasks',
     label: '配置发布任务',
     labelEn: 'Config Publish Tasks',
@@ -154,7 +154,7 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
     queryKeys: ['changeId'],
   },
   {
-    pageId: 'tianxuan.page.instances',
+    pageId: 'tianxuan.page.config.instances',
     pattern: '/instances',
     label: '配置客户端实例',
     labelEn: 'Config Client Instances',
@@ -163,7 +163,7 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
     groupLabelEn: 'Dynamic Config & Instances',
   },
   {
-    pageId: 'tianxuan.page.cache',
+    pageId: 'tianxuan.page.config.cache',
     pattern: '/cache',
     label: '配置缓存一致性',
     labelEn: 'Config Cache Consistency',
@@ -172,7 +172,7 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
     groupLabelEn: 'Dynamic Config & Instances',
   },
   {
-    pageId: 'tianxuan.page.operationLogs',
+    pageId: 'tianxuan.page.config.oplogs',
     pattern: '/operation-logs',
     label: '运行操作日志',
     labelEn: 'Operation Audit Logs',
@@ -186,6 +186,7 @@ export function canAccessTianxuanRoute(
   route: TianxuanRouteDefinition,
   canAccessK8s: boolean,
   canAccessAgentObservations = false,
+  pageCodes?: readonly string[],
 ): boolean {
   if (route.requiresK8sAdmin && !canAccessK8s) {
     return false
@@ -193,7 +194,7 @@ export function canAccessTianxuanRoute(
   if (route.requiresAgentObservationAccess && !canAccessAgentObservations) {
     return false
   }
-  return true
+  return pageCodes === undefined || pageCodes.includes(route.pageId)
 }
 
 export function matchTianxuanRoute(rawPath: string): TianxuanRouteDefinition | null {
@@ -207,9 +208,10 @@ export function buildTianxuanCatalogPages(
   canAccessK8s: boolean,
   isEn = false,
   canAccessAgentObservations = false,
+  pageCodes?: readonly string[],
 ): readonly AppPageDescriptor[] {
   return tianxuanWorkbenchRoutes
-    .filter((route) => canAccessTianxuanRoute(route, canAccessK8s, canAccessAgentObservations))
+    .filter((route) => canAccessTianxuanRoute(route, canAccessK8s, canAccessAgentObservations, pageCodes))
     .map((route) => ({
       pageId: route.pageId,
       pattern: route.pattern,

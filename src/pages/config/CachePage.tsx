@@ -23,7 +23,8 @@ const MATCHED_FILTER_OPTIONS = [
 ] as const
 
 export function CachePage() {
-  const { tenantId } = useAuth()
+  const { tenantId, allowsAction } = useAuth()
+  const canRebuild = allowsAction('tianxuan.page.config.cache', 'tianxuan:cache:rebuild')
   const queryClient = useQueryClient()
   const [messageApi, contextHolder] = message.useMessage()
   const [modal, modalContextHolder] = Modal.useModal()
@@ -87,6 +88,7 @@ export function CachePage() {
   }
 
   const handleRebuild = () => {
+    if (!canRebuild) return
     const target = submitted ?? draft
     if (!target.bizCode || !target.env || !target.appCode) {
       messageApi.warning('请先选择完整的 业务域 + 环境 + 应用')
@@ -199,6 +201,7 @@ export function CachePage() {
             <Button
               danger
               icon={<SyncOutlined />}
+              disabled={!canRebuild}
               loading={rebuildMutation.isPending}
               onClick={handleRebuild}
             >

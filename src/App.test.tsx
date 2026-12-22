@@ -96,6 +96,13 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     expect(normalTenantPages.some((p) => p.pattern === '/configs')).toBe(true)
   })
 
+  it('uses the current online configuration menu code and advertises only granted scoped pages', () => {
+    const pages = buildTianxuanCatalogPages(false, false, false, ['tianxuan.page.config.publishes'])
+    expect(pages.map(({ pageId, pattern }) => ({ pageId, pattern }))).toEqual([
+      { pageId: 'tianxuan.page.config.publishes', pattern: '/publish-tasks' },
+    ])
+  })
+
   it('attaches workbench-1 bridge, publishes full catalog for control superAdmin, and renders dual-engine dashboard', async () => {
     localStorage.setItem(TIANQUAN_TOKEN_KEY, 'test-control-admin-token')
 

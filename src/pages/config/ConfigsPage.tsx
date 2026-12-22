@@ -56,7 +56,9 @@ function makeChangeId(): string {
 }
 
 export function ConfigsPage() {
-  const { tenantId } = useAuth()
+  const { tenantId, allowsAction } = useAuth()
+  const canWrite = allowsAction('tianxuan.page.config.items', 'tianxuan:config:write')
+  const canPublish = allowsAction('tianxuan.page.config.items', 'tianxuan:config:publish')
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [messageApi, contextHolder] = message.useMessage()
@@ -164,6 +166,7 @@ export function ConfigsPage() {
   })
 
   const openCreate = () => {
+    if (!canWrite) return
     setEditing(null)
     form.resetFields()
     form.setFieldsValue({
@@ -180,6 +183,7 @@ export function ConfigsPage() {
   }
 
   const openEdit = (item: TianshuConfigItem) => {
+    if (!canWrite) return
     setEditing(item)
     form.setFieldsValue({
       bizCode: item.bizCode,
@@ -195,6 +199,7 @@ export function ConfigsPage() {
   }
 
   const confirmDelete = (item: TianshuConfigItem) => {
+    if (!canWrite) return
     modal.confirm({
       title: `确认删除配置 ${item.bizCode}/${item.env}/${item.appCode}/${item.resourceName}？`,
       okText: '确认删除',
@@ -274,7 +279,7 @@ export function ConfigsPage() {
         width: 250,
         render: (_, r) => (
           <>
-            <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(r)}>
+            <Button size="small" disabled={!canWrite} icon={<EditOutlined />} onClick={() => openEdit(r)}>
               编辑
             </Button>
             <Button
@@ -282,15 +287,16 @@ export function ConfigsPage() {
               type="primary"
               ghost
               icon={<SendOutlined />}
+              disabled={!canPublish}
               loading={publishMutation.isPending}
-              onClick={() => publishMutation.mutate(r)}
+              onClick={() => { if (canPublish) publishMutation.mutate(r) }}
             >
               发布
             </Button>
             <Button size="small" icon={<HistoryOutlined />} onClick={() => setHistoryTarget(r)}>
               版本
             </Button>
-            <Button size="small" danger icon={<DeleteOutlined />} onClick={() => confirmDelete(r)} />
+            <Button size="small" danger disabled={!canWrite} icon={<DeleteOutlined />} onClick={() => confirmDelete(r)} />
           </>
         ),
       },
@@ -328,7 +334,7 @@ export function ConfigsPage() {
         }}
         actions={
           <Space wrap>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            <Button type="primary" disabled={!canWrite} icon={<PlusOutlined />} onClick={openCreate}>
               新建动态配置
             </Button>
             <Button
@@ -371,7 +377,7 @@ export function ConfigsPage() {
       />
 
       <Modal
-        open={editorOpen}
+        open={canWrite && editorOpen}
         title={editing ? `编辑动态配置 (v${editing.version})` : '新建动态配置'}
         width={760}
         onCancel={() => setEditorOpen(false)}
@@ -447,8 +453,9 @@ export function ConfigsPage() {
                   <Button
                     size="small"
                     type="link"
+                    disabled={!canWrite}
                     loading={rollbackMutation.isPending}
-                    onClick={() => rollbackMutation.mutate(ver)}
+                    onClick={() => { if (canWrite) rollbackMutation.mutate(ver) }}
                   >
                     回滚至此版
                   </Button>

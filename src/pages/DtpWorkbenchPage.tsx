@@ -44,6 +44,8 @@ import {
   type DtpMetricSeries,
 } from '../api/dtpApi'
 
+import { useAuth } from '../auth/AuthContext'
+
 const { Text } = Typography
 
 const EXECUTOR_MODEL_OPTIONS = [
@@ -97,6 +99,9 @@ function formatTime(value?: string | null): string {
 }
 
 export function DtpWorkbenchPage() {
+  const { allowsAction, pageCodes } = useAuth()
+  const canTune = allowsAction('tianxuan.page.dashboard', 'tianxuan:dtp:tune')
+  const canReadAudit = pageCodes === undefined || pageCodes.includes('tianxuan.page.dtp.audit')
   const [messageApi, contextHolder] = message.useMessage()
   const [activeTab, setActiveTab] = useState<'executors' | 'audit' | 'redis'>('executors')
 
@@ -203,6 +208,7 @@ export function DtpWorkbenchPage() {
       size = auditPageSize,
       overrides?: { appName?: string; executorName?: string },
     ) => {
+      if (!canReadAudit) return
       const nextApp = overrides !== undefined ? overrides.appName : auditFilterApp
       const nextExec = overrides !== undefined ? overrides.executorName : auditFilterExecutor
       setAuditLoading(true)
@@ -222,11 +228,12 @@ export function DtpWorkbenchPage() {
         setAuditLoading(false)
       }
     },
-    [auditFilterApp, auditFilterExecutor, auditPageSize, messageApi],
+    [auditFilterApp, auditFilterExecutor, auditPageSize, canReadAudit, messageApi],
   )
 
   const loadRedisEvents = useCallback(
     async (appName: string, date: string) => {
+      if (!canReadAudit) return
       if (!appName || !date) {
         setRedisEvents([])
         return
@@ -242,7 +249,7 @@ export function DtpWorkbenchPage() {
         setRedisLoading(false)
       }
     },
-    [messageApi],
+    [canReadAudit, messageApi],
   )
 
   useEffect(() => {
@@ -279,6 +286,7 @@ export function DtpWorkbenchPage() {
 
   const openResizeModal = useCallback(
     (record: DtpExecutorSnapshot) => {
+      if (!canTune) return
       setEditingExecutor(record)
       setBatchResize(false)
       resizeForm.setFieldsValue({
@@ -290,11 +298,11 @@ export function DtpWorkbenchPage() {
         concurrencyLimit: record.concurrencyLimit ?? 64,
       })
     },
-    [resizeForm],
+    [canTune, resizeForm],
   )
 
   const handleResizeSubmit = async () => {
-    if (!editingExecutor) return
+    if (!editingExecutor || !canTune) return
     try {
       const values = await resizeForm.validateFields()
       setSubmittingResize(true)
@@ -539,7 +547,7 @@ export function DtpWorkbenchPage() {
             >
               指标
             </Button>
-            {(record.resizable || record.virtual) && (
+            {canTune && (record.resizable || record.virtual) && (
               <Button
                 size="small"
                 type="primary"
@@ -554,7 +562,7 @@ export function DtpWorkbenchPage() {
         ),
       },
     ],
-    [openMetricsDrawer, openResizeModal],
+    [canTune, openMetricsDrawer, openResizeModal],
   )
 
   const auditColumns = useMemo<WorkspaceTableColumn<DtpAuditRecord>[]>(
@@ -687,6 +695,7 @@ export function DtpWorkbenchPage() {
           size="small"
           tabBarStyle={{ marginBottom: 8 }}
           onChange={(key) => {
+            if (key !== 'executors' && !canReadAudit) return
             const next = key as 'executors' | 'audit' | 'redis'
             setActiveTab(next)
             if (next === 'audit') void loadAuditEvents(1, auditPageSize)
@@ -720,8 +729,8 @@ export function DtpWorkbenchPage() {
           }
           items={[
             { key: 'executors', label: '实时线程池监控' },
-            { key: 'audit', label: 'PostgreSQL 治理审计' },
-            { key: 'redis', label: 'Redis 实时执行回执' },
+            { key: 'audit', label: 'PostgreSQL 治理审计', disabled: !canReadAudit },
+            { key: 'redis', label: 'Redis 实时执行回执', disabled: !canReadAudit },
           ]}
         />
       </div>
@@ -887,7 +896,7 @@ export function DtpWorkbenchPage() {
         />
       )}
 
-      {activeTab === 'audit' && (
+      {canReadAudit && activeTab === 'audit' && (
         <WorkspaceList
           ariaLabel="PostgreSQL 动态线程池治理审计"
           preserveTableOnEmpty
@@ -980,7 +989,7 @@ export function DtpWorkbenchPage() {
         />
       )}
 
-      {activeTab === 'redis' && (
+      {canReadAudit && activeTab === 'redis' && (
         <WorkspaceList
           ariaLabel="Redis 实时执行回执"
           preserveTableOnEmpty
@@ -1097,7 +1106,7 @@ export function DtpWorkbenchPage() {
             ? `动态调参 · ${editingExecutor.appName} / ${editingExecutor.executorName}`
             : '动态调参'
         }
-        open={Boolean(editingExecutor)}
+        open={canTune && Boolean(editingExecutor)}
         onCancel={() => setEditingExecutor(null)}
         onOk={() => void handleResizeSubmit()}
         confirmLoading={submittingResize}

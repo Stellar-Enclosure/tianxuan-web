@@ -31,7 +31,8 @@ const PUBLISH_STATUS_OPTIONS = [
 ] as const
 
 export function PublishTasksPage() {
-  const { tenantId } = useAuth()
+  const { tenantId, allowsAction } = useAuth()
+  const canPublish = allowsAction('tianxuan.page.config.items', 'tianxuan:config:publish')
   const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const [messageApi, contextHolder] = message.useMessage()
@@ -173,8 +174,9 @@ export function PublishTasksPage() {
             <Button
               size="small"
               icon={<UndoOutlined />}
+              disabled={!canPublish}
               loading={retryMutation.isPending}
-              onClick={() => retryMutation.mutate(r.changeId)}
+              onClick={() => { if (canPublish) retryMutation.mutate(r.changeId) }}
             >
               重试
             </Button>

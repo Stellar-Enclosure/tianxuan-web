@@ -25,6 +25,8 @@ export interface TianxuanAuthValue {
   readonly tenantId: string
   readonly tenantCode: string
   readonly superAdmin: boolean
+  readonly pageCodes?: readonly string[]
+  readonly allowsAction: (pageCode: string, actionCode: string) => boolean
   readonly canAccessK8s: boolean
   readonly canAccessAgentObservations: boolean
   readonly canReadAgentObservationContent: boolean
@@ -44,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [tenantId, setTenantId] = useState('1')
   const [tenantCode, setTenantCode] = useState('control')
   const [superAdmin, setSuperAdmin] = useState(false)
+  const [pageCodes, setPageCodes] = useState<readonly string[] | undefined>([])
+  const [actionCodes, setActionCodes] = useState<readonly string[] | undefined>([])
   const [agentPermissions, setAgentPermissions] = useState({
     canAccessAgentObservations: false,
     canReadAgentObservationContent: false,
@@ -56,6 +60,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const isCurrent = () => revision === bootstrapRevision.current && !signal?.aborted
     setLoading(true)
     setError(undefined)
+    setPageCodes([])
+    setActionCodes([])
     setAgentPermissions({ canAccessAgentObservations: false, canReadAgentObservationContent: false })
     try {
       const profile = await loadTianquanSessionProfile(signal)
@@ -66,6 +72,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setTenantId(profile.tenantId)
         setTenantCode(profile.tenantCode || (profile.tenantId === '1' ? 'control' : ''))
         setSuperAdmin(profile.superAdmin)
+        setPageCodes(profile.pageCodes)
+        setActionCodes(profile.actionCodes)
         setAgentPermissions({
           canAccessAgentObservations: profile.canAccessAgentObservations,
           canReadAgentObservationContent: profile.canReadAgentObservationContent,
@@ -84,6 +92,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setTenantId(oauthIdentity.tenantId)
           setTenantCode(oauthIdentity.tenantId === '1' ? 'control' : '')
           setSuperAdmin(oauthIdentity.tenantId === '1')
+          setPageCodes(undefined)
+          setActionCodes(undefined)
           setAuthorized(true)
           return
         }
@@ -96,6 +106,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setTenantId('1')
         setTenantCode('control')
         setSuperAdmin(true)
+        setPageCodes(undefined)
+        setActionCodes(undefined)
         setAuthorized(true)
         return
       }
@@ -151,6 +163,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const client = getOAuthClient()
     client?.logout({ sso: false })
     setLoading(false)
+    setPageCodes([])
+    setActionCodes([])
     setAgentPermissions({ canAccessAgentObservations: false, canReadAgentObservationContent: false })
     setAuthorized(false)
     if (!isEmbeddedInPortal()) {
@@ -164,6 +178,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const canAccessK8s = authorized && tenantId === '1' && superAdmin
 
+  const allowsAction = useCallback((pageCode: string, actionCode: string) =>
+    authorized && (superAdmin || (pageCodes === undefined && actionCodes === undefined)
+      || (Boolean(pageCodes?.includes(pageCode)) && Boolean(actionCodes?.includes(actionCode)))),
+  [actionCodes, authorized, pageCodes, superAdmin])
+
   const value = useMemo<TianxuanAuthValue>(
     () => ({
       loading,
@@ -174,6 +193,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       tenantCode,
       superAdmin,
       canAccessK8s,
+      pageCodes,
+      allowsAction,
       canAccessAgentObservations: authorized && agentPermissions.canAccessAgentObservations,
       canReadAgentObservationContent: authorized && agentPermissions.canReadAgentObservationContent,
       error,
@@ -181,7 +202,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       refresh,
     }),
-    [authorized, canAccessK8s, agentPermissions, error, identity, loading, login, logout, refresh, superAdmin, tenantCode, tenantId, username],
+    [authorized, canAccessK8s, allowsAction, pageCodes, agentPermissions, error, identity, loading, login, logout, refresh, superAdmin, tenantCode, tenantId, username],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

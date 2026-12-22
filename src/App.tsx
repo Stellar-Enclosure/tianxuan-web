@@ -165,7 +165,7 @@ function isDashboardPath(pathname: string): boolean {
 }
 
 function RequireTianxuanAuth({ children }: { children: ReactNode }) {
-  const { loading, authorized, error, login } = useAuth()
+  const { loading, authorized, error, login, pageCodes, canAccessK8s, canAccessAgentObservations } = useAuth()
   const { isEn } = useTianxuanLocale()
   const { pathname } = useLocation()
   if (loading) {
@@ -223,6 +223,10 @@ function RequireTianxuanAuth({ children }: { children: ReactNode }) {
         }
       />
     )
+  }
+  const route = matchTianxuanRoute(pathname)
+  if (route && !canAccessTianxuanRoute(route, canAccessK8s, canAccessAgentObservations, pageCodes)) {
+    return <Result status="403" title="403" subTitle={isEn ? 'Page permission required' : '缺少页面访问权限'} />
   }
   return <>{children}</>
 }
@@ -394,11 +398,12 @@ function TianxuanWorkbenchBridge({
     authorized: boolean,
     canAccessK8s: boolean,
     canAccessAgentObservations: boolean,
+    pageCodes?: readonly string[],
   ) => Promise<BridgeResult> | BridgeResult
   requestNavRef: { current: NavigationRequestFn | null }
   children: ReactNode
 }) {
-  const { loading, authorized, error, canAccessK8s, canAccessAgentObservations } = useAuth()
+  const { loading, authorized, error, canAccessK8s, canAccessAgentObservations, pageCodes } = useAuth()
   const { isEn } = useTianxuanLocale()
 
   const status: AppCatalogStatus = loading
@@ -411,12 +416,12 @@ function TianxuanWorkbenchBridge({
 
   const pages = useMemo(() => {
     if (status !== 'ready') return []
-    return buildTianxuanCatalogPages(canAccessK8s, isEn, canAccessAgentObservations)
-  }, [canAccessK8s, isEn, canAccessAgentObservations, status])
+    return buildTianxuanCatalogPages(canAccessK8s, isEn, canAccessAgentObservations, pageCodes)
+  }, [canAccessK8s, isEn, canAccessAgentObservations, pageCodes, status])
 
   const handlePresent = useCallback(
-    (presentation: Presentation) => onPresent(presentation, authorized, canAccessK8s, canAccessAgentObservations),
-    [authorized, canAccessK8s, canAccessAgentObservations, onPresent],
+    (presentation: Presentation) => onPresent(presentation, authorized, canAccessK8s, canAccessAgentObservations, pageCodes),
+    [authorized, canAccessK8s, canAccessAgentObservations, pageCodes, onPresent],
   )
 
   return (
@@ -505,7 +510,7 @@ export function App() {
                 <TianxuanWorkbenchBridge
                   workbenchHost={workbenchHost}
                   requestNavRef={requestNavRef}
-                  onPresent={async (presentation, authorized, canAccessK8s, canAccessAgentObservations): Promise<BridgeResult> => {
+                  onPresent={async (presentation, authorized, canAccessK8s, canAccessAgentObservations, pageCodes): Promise<BridgeResult> => {
                     if (presentation.signal.aborted) {
                       return { ok: false, code: 'SUPERSEDED' }
                     }
@@ -541,7 +546,7 @@ export function App() {
                     if (!matched) {
                       return { ok: false, code: 'NOT_FOUND' }
                     }
-                    if (!authorized || !canAccessTianxuanRoute(matched, canAccessK8s, canAccessAgentObservations)) {
+                    if (!authorized || !canAccessTianxuanRoute(matched, canAccessK8s, canAccessAgentObservations, pageCodes)) {
                       return { ok: false, code: 'DENIED' }
                     }
                     const reopeningOps = OPS_PANELS.find((p) => p.path === targetPath)
