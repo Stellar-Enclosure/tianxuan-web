@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { App as AntdApp } from 'antd'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../auth/AuthContext'
 import { TIANQUAN_TOKEN_KEY } from '../auth/tianxuanAuth'
+import { tianxuanWorkbenchRoutes } from '../workbench/routes'
 import { DtpWorkbenchPage } from './DtpWorkbenchPage'
 import { CachePage } from './config/CachePage'
 import { ConfigsPage } from './config/ConfigsPage'
@@ -89,6 +90,11 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
             }),
           )
         }
+        if (url.includes('/me/data-scope?appCode=tianxuan')) {
+          return Promise.resolve(jsonResponse({ success: true, data: {
+            tenantId: 1, username: 'tester', pageCodes: tianxuanWorkbenchRoutes.map(route => route.pageId), actionCodes: [],
+          } }))
+        }
         if (url.includes('/k8s/namespaces')) {
           return Promise.resolve(jsonResponse(['ziwei-test', 'data-test']))
         }
@@ -135,6 +141,32 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
       expect(container.querySelector('.se-tl-pag-size-select')?.textContent).toContain('50 条/页')
     })
   }
+
+  it('loads DTP audit and receipts without calling executor APIs for an audit-only grant', async () => {
+    const requests: string[] = []
+    vi.stubGlobal('fetch', vi.fn((input) => {
+      const url = String(input)
+      requests.push(url)
+      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, username: 'auditor', subscribedApps: ['tianxuan'] },
+      }))
+      if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
+        success: true, data: { tenantId: 1, username: 'auditor', pageCodes: ['tianxuan.page.dtp.audit'], actionCodes: [] },
+      }))
+      if (url.includes('/dtp/audit-events')) return Promise.resolve(jsonResponse({ records: [], total: 0, page: 1 }))
+      return Promise.resolve(jsonResponse([]))
+    }))
+    renderPage(<DtpWorkbenchPage auditOnly />, '/dtp/audit')
+    await waitFor(() => expect(requests.some(url => url.includes('/dtp/audit-events'))).toBe(true))
+    expect(screen.getByRole('tab', { name: 'PostgreSQL 治理审计' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Redis 实时执行回执' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: '实时线程池监控' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Redis 实时执行回执' }))
+    fireEvent.change(await screen.findByRole('textbox', { name: '应用' }), { target: { value: 'audit-app' } })
+    fireEvent.click(screen.getByRole('button', { name: /查询回执/ }))
+    await waitFor(() => expect(requests.some(url => url.includes('/dtp/redis-events') && url.includes('appName=audit-app'))).toBe(true))
+    expect(requests.some(url => url.includes('/dtp/apps'))).toBe(false)
+  })
 
   it('PublishTasksPage auto-collapses the 5th search input via WorkspaceSearchBar', async () => {
     renderPage(<PublishTasksPage />, '/publish-tasks')

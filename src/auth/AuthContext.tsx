@@ -179,9 +179,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const canAccessK8s = authorized && tenantId === '1' && superAdmin
 
   const allowsAction = useCallback((pageCode: string, actionCode: string) =>
-    authorized && (superAdmin || (pageCodes === undefined && actionCodes === undefined)
+    authorized && ((pageCodes === undefined && actionCodes === undefined)
       || (Boolean(pageCodes?.includes(pageCode)) && Boolean(actionCodes?.includes(actionCode)))),
-  [actionCodes, authorized, pageCodes, superAdmin])
+  [actionCodes, authorized, pageCodes])
 
   const value = useMemo<TianxuanAuthValue>(
     () => ({

@@ -233,9 +233,7 @@ export async function loadTianquanSessionProfile(
   }
   const username = (me.username || 'admin').trim()
   const displayName = (me.realName || me.username || '系统用户').trim()
-  const agentPermissions = superAdmin
-    ? { canAccessAgentObservations: true, canReadAgentObservationContent: true }
-    : await loadTianxuanPermissions(token, String(me.tenantId), username, signal)
+  const agentPermissions = await loadTianxuanPermissions(token, String(me.tenantId), username, signal)
 
   return {
     tenantId: String(me.tenantId),

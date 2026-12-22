@@ -56,7 +56,7 @@ function makeChangeId(): string {
 }
 
 export function ConfigsPage() {
-  const { tenantId, allowsAction } = useAuth()
+  const { tenantId, pageCodes, allowsAction } = useAuth()
   const canWrite = allowsAction('tianxuan.page.config.items', 'tianxuan:config:write')
   const canPublish = allowsAction('tianxuan.page.config.items', 'tianxuan:config:publish')
   const navigate = useNavigate()
@@ -137,7 +137,9 @@ export function ConfigsPage() {
     },
     onSuccess: (changeId) => {
       messageApi.success(`配置发布任务已创建 (${changeId})`)
-      navigate(`/publish-tasks?changeId=${encodeURIComponent(changeId)}`)
+      if (pageCodes === undefined || pageCodes.includes('tianxuan.page.config.publishes')) {
+        navigate(`/publish-tasks?changeId=${encodeURIComponent(changeId)}`)
+      }
     },
     onError: (err) => {
       messageApi.error(err instanceof Error ? err.message : '创建配置发布任务失败')

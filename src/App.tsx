@@ -224,7 +224,7 @@ function RequireTianxuanAuth({ children }: { children: ReactNode }) {
       />
     )
   }
-  const route = matchTianxuanRoute(pathname)
+  const route = pathname === '/' ? null : matchTianxuanRoute(pathname)
   if (route && !canAccessTianxuanRoute(route, canAccessK8s, canAccessAgentObservations, pageCodes)) {
     return <Result status="403" title="403" subTitle={isEn ? 'Page permission required' : '缺少页面访问权限'} />
   }
@@ -335,13 +335,20 @@ const businessChildren = [
       </RequireK8sControlAdmin>
     ),
   },
-  { path: 'dtp/executors', element: <DtpWorkbenchPage /> },
+  { path: 'dtp/executors', element: <DtpWorkbenchPage key="executors" /> },
+  { path: 'dtp/audit', element: <DtpWorkbenchPage key="audit" auditOnly /> },
   { path: 'configs', element: <ConfigsPage /> },
   { path: 'publish-tasks', element: <PublishTasksPage /> },
   { path: 'instances', element: <InstancesPage /> },
   { path: 'cache', element: <CachePage /> },
   { path: 'operation-logs', element: <OperationLogsPage /> },
 ]
+
+function TianxuanLanding() {
+  const { pageCodes, canAccessK8s, canAccessAgentObservations } = useAuth()
+  const firstPage = buildTianxuanCatalogPages(canAccessK8s, false, canAccessAgentObservations, pageCodes)[0]
+  return firstPage ? <Navigate to={firstPage.pattern} replace /> : <Result status="403" title="403" />
+}
 
 const standaloneRoutes = [
   { path: LOGIN_CALLBACK, element: <OidcCallbackPage /> },
@@ -356,7 +363,7 @@ const standaloneRoutes = [
       </AuthProvider>
     ),
     children: [
-      { index: true, element: <Navigate to="/workbench" replace /> },
+      { index: true, element: <TianxuanLanding /> },
       { path: 'registry', element: <Navigate to="/k8s/services" replace /> },
       ...businessChildren,
       { path: '*', element: <Navigate to="/workbench" replace /> },

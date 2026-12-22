@@ -36,7 +36,7 @@ import {
   Typography,
   message,
 } from 'antd'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   dtpApi,
   type DtpAuditRecord,
@@ -98,12 +98,14 @@ function formatTime(value?: string | null): string {
   return parsed.toLocaleString()
 }
 
-export function DtpWorkbenchPage() {
+export function DtpWorkbenchPage({ auditOnly = false }: { auditOnly?: boolean } = {}) {
   const { allowsAction, pageCodes } = useAuth()
-  const canTune = allowsAction('tianxuan.page.dashboard', 'tianxuan:dtp:tune')
+  const canReadExecutors = !auditOnly && (pageCodes === undefined || pageCodes.includes('tianxuan.page.dtp.executors'))
+  const canTune = canReadExecutors && allowsAction('tianxuan.page.dashboard', 'tianxuan:dtp:tune')
   const canReadAudit = pageCodes === undefined || pageCodes.includes('tianxuan.page.dtp.audit')
   const [messageApi, contextHolder] = message.useMessage()
-  const [activeTab, setActiveTab] = useState<'executors' | 'audit' | 'redis'>('executors')
+  const [activeTab, setActiveTab] = useState<'executors' | 'audit' | 'redis'>(auditOnly ? 'audit' : 'executors')
+  const initialAuditLoaded = useRef(false)
 
   // Service health & apps/instances/executors
   const [serviceStatus, setServiceStatus] = useState<'loading' | 'online' | 'error'>('loading')
@@ -214,8 +216,8 @@ export function DtpWorkbenchPage() {
       setAuditLoading(true)
       try {
         const res = await dtpApi.queryAuditEvents({
-          appName: nextApp || undefined,
-          executorName: nextExec || undefined,
+          appName: nextApp?.trim() || undefined,
+          executorName: nextExec?.trim() || undefined,
           page,
           size,
         })
@@ -234,13 +236,13 @@ export function DtpWorkbenchPage() {
   const loadRedisEvents = useCallback(
     async (appName: string, date: string) => {
       if (!canReadAudit) return
-      if (!appName || !date) {
+      if (!appName.trim() || !date) {
         setRedisEvents([])
         return
       }
       setRedisLoading(true)
       try {
-        const list = await dtpApi.queryRedisEvents(appName, date)
+        const list = await dtpApi.queryRedisEvents(appName.trim(), date)
         setRedisEvents(Array.isArray(list) ? list : [])
         setRedisPage(1)
       } catch (err) {
@@ -253,28 +255,31 @@ export function DtpWorkbenchPage() {
   )
 
   useEffect(() => {
+    if (!canReadExecutors) return
     const timer = window.setTimeout(() => {
       void loadApps()
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [loadApps])
+  }, [canReadExecutors, loadApps])
 
   useEffect(() => {
+    if (!canReadExecutors) return
     const timer = window.setTimeout(() => {
       void loadInstances(selectedApp)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [selectedApp, loadInstances])
+  }, [canReadExecutors, selectedApp, loadInstances])
 
   useEffect(() => {
+    if (!canReadExecutors) return
     const timer = window.setTimeout(() => {
       void loadExecutors(selectedApp, selectedInstance)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [selectedApp, selectedInstance, loadExecutors])
+  }, [canReadExecutors, selectedApp, selectedInstance, loadExecutors])
 
   useEffect(() => {
-    if (!autoRefresh) return
+    if (!canReadExecutors || !autoRefresh) return
     const timer = window.setInterval(() => {
       void loadApps()
       if (selectedApp && selectedInstance) {
@@ -282,7 +287,16 @@ export function DtpWorkbenchPage() {
       }
     }, 10000)
     return () => window.clearInterval(timer)
-  }, [autoRefresh, loadApps, loadExecutors, selectedApp, selectedInstance])
+  }, [autoRefresh, canReadExecutors, loadApps, loadExecutors, selectedApp, selectedInstance])
+
+  useEffect(() => {
+    if (!auditOnly || !canReadAudit || initialAuditLoaded.current) return
+    const timer = window.setTimeout(() => {
+      initialAuditLoaded.current = true
+      void loadAuditEvents(1, auditPageSize, { appName: '', executorName: '' })
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [auditOnly, auditPageSize, canReadAudit, loadAuditEvents])
 
   const openResizeModal = useCallback(
     (record: DtpExecutorSnapshot) => {
@@ -695,13 +709,13 @@ export function DtpWorkbenchPage() {
           size="small"
           tabBarStyle={{ marginBottom: 8 }}
           onChange={(key) => {
-            if (key !== 'executors' && !canReadAudit) return
+            if (key === 'executors' ? !canReadExecutors : !canReadAudit) return
             const next = key as 'executors' | 'audit' | 'redis'
             setActiveTab(next)
             if (next === 'audit') void loadAuditEvents(1, auditPageSize)
             if (next === 'redis' && selectedApp) void loadRedisEvents(selectedApp, redisDate)
           }}
-          tabBarExtraContent={
+          tabBarExtraContent={canReadExecutors && (
             <Space size={12}>
               <Badge
                 status={
@@ -726,16 +740,16 @@ export function DtpWorkbenchPage() {
                 <Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
               </Space>
             </Space>
-          }
+          )}
           items={[
-            { key: 'executors', label: '实时线程池监控' },
+            ...(canReadExecutors ? [{ key: 'executors', label: '实时线程池监控' }] : []),
             { key: 'audit', label: 'PostgreSQL 治理审计', disabled: !canReadAudit },
             { key: 'redis', label: 'Redis 实时执行回执', disabled: !canReadAudit },
           ]}
         />
       </div>
 
-      {activeTab === 'executors' && (
+      {canReadExecutors && activeTab === 'executors' && (
         <WorkspaceList
           ariaLabel="动态线程池实时监控"
           preserveTableOnEmpty
@@ -905,7 +919,7 @@ export function DtpWorkbenchPage() {
               {
                 key: 'auditApp',
                 label: '应用',
-                control: (
+                control: canReadExecutors ? (
                   <Select
                     aria-label="应用"
                     allowClear
@@ -915,6 +929,9 @@ export function DtpWorkbenchPage() {
                     options={apps.map((a) => ({ label: a, value: a }))}
                     onChange={(v) => setAuditFilterApp(v ?? '')}
                   />
+                ) : (
+                  <Input aria-label="应用" allowClear placeholder="请输入应用名称"
+                    value={auditFilterApp} onChange={(e) => setAuditFilterApp(e.target.value)} />
                 ),
               },
               {
@@ -998,7 +1015,7 @@ export function DtpWorkbenchPage() {
               {
                 key: 'redisApp',
                 label: '应用',
-                control: (
+                control: canReadExecutors ? (
                   <Select
                     aria-label="应用"
                     style={{ width: '100%' }}
@@ -1007,6 +1024,9 @@ export function DtpWorkbenchPage() {
                     options={apps.map((a) => ({ label: a, value: a }))}
                     onChange={(v) => setSelectedApp(v)}
                   />
+                ) : (
+                  <Input aria-label="应用" allowClear placeholder="请输入应用名称"
+                    value={selectedApp} onChange={(e) => setSelectedApp(e.target.value)} />
                 ),
               },
               {
@@ -1053,7 +1073,7 @@ export function DtpWorkbenchPage() {
             <Space wrap>
               <Button
                 icon={<ReloadOutlined />}
-                disabled={!selectedApp}
+                disabled={!selectedApp.trim()}
                 loading={redisLoading}
                 onClick={() => void loadRedisEvents(selectedApp, redisDate)}
               >

@@ -133,6 +133,15 @@ export const tianxuanWorkbenchRoutes: readonly TianxuanRouteDefinition[] = [
     groupLabel: '线程池治理',
     groupLabelEn: 'Dynamic Thread Pools',
   },
+  {
+    pageId: 'tianxuan.page.dtp.audit',
+    pattern: '/dtp/audit',
+    label: '治理审计日志',
+    labelEn: 'Thread Pool Audit Logs',
+    groupKey: 'dtp',
+    groupLabel: '线程池治理',
+    groupLabelEn: 'Dynamic Thread Pools',
+  },
   // 5. 动态配置与运行治理
   {
     pageId: 'tianxuan.page.config.items',

@@ -130,6 +130,12 @@ export function TianxuanLayout() {
             path: '/dtp/executors',
             icon: <ThunderboltOutlined />,
           },
+          {
+            key: 'dtp-audit',
+            label: isEn ? 'Thread Pool Audit Logs' : '治理审计日志',
+            path: '/dtp/audit',
+            icon: <FileSearchOutlined />,
+          },
         ],
       },
       {

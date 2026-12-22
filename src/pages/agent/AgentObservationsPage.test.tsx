@@ -172,7 +172,7 @@ function installFetch(options: MockOptions = {}) {
           tenantId,
           username: 'tester',
           pageCodes: options.menuGranted === false ? [] : [AGENT_OBSERVATION_PAGE_CODE],
-          actionCodes: options.contentGranted === true ? [AGENT_OBSERVATION_CONTENT_ACTION] : [],
+          actionCodes: (options.contentGranted ?? superAdmin) ? [AGENT_OBSERVATION_CONTENT_ACTION] : [],
         },
       }))
     }

@@ -3,12 +3,12 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { App as AntdApp } from 'antd'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { TIANQUAN_TOKEN_KEY } from './auth/tianxuanAuth'
+import { loadTianquanSessionProfile, TIANQUAN_TOKEN_KEY } from './auth/tianxuanAuth'
 import {
   applyStoredLocale,
   resetTianxuanRuntimeI18nCacheForTests,
 } from './i18n/locale'
-import { buildTianxuanCatalogPages } from './workbench/routes'
+import { buildTianxuanCatalogPages, tianxuanWorkbenchRoutes } from './workbench/routes'
 
 type WujieWindow = Window & {
   $wujie?: {
@@ -103,6 +103,27 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
     ])
   })
 
+  it('advertises the online DTP audit page independently of executor monitoring', () => {
+    const pages = buildTianxuanCatalogPages(false, false, false, ['tianxuan.page.dtp.audit'])
+    expect(pages.map(({ pageId, pattern }) => ({ pageId, pattern }))).toEqual([
+      { pageId: 'tianxuan.page.dtp.audit', pattern: '/dtp/audit' },
+    ])
+  })
+
+  it('uses only the live scope even for a verified super administrator', async () => {
+    localStorage.setItem(TIANQUAN_TOKEN_KEY, 'test-control-admin-token')
+    vi.stubGlobal('fetch', vi.fn((input) => {
+      const isScope = String(input).includes('/me/data-scope')
+      return Promise.resolve(jsonResponse({ success: true, data: isScope
+        ? { tenantId: 1, username: 'tester', pageCodes: ['tianxuan.page.dtp.audit'], actionCodes: [] }
+        : { tenantId: 1, username: 'tester', superAdmin: true, subscribedApps: ['tianxuan'] } }))
+    }))
+    const profile = await loadTianquanSessionProfile()
+    expect(profile?.pageCodes).toEqual(['tianxuan.page.dtp.audit'])
+    expect(profile?.actionCodes).toEqual([])
+    expect(profile?.canAccessAgentObservations).toBe(false)
+  })
+
   it('attaches workbench-1 bridge, publishes full catalog for control superAdmin, and renders dual-engine dashboard', async () => {
     localStorage.setItem(TIANQUAN_TOKEN_KEY, 'test-control-admin-token')
 
@@ -177,6 +198,12 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
               },
             }),
           )
+        }
+        if (url.includes('/me/data-scope?appCode=tianxuan')) {
+          return Promise.resolve(jsonResponse({ success: true, data: {
+            tenantId: 1, username: 'stellar-tester', pageCodes: tianxuanWorkbenchRoutes.map(route => route.pageId),
+            actionCodes: ['tianxuan:agent:content'],
+          } }))
         }
         if (url.includes('/dtp/overview')) {
           return Promise.resolve(
