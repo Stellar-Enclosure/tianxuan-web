@@ -1,16 +1,29 @@
-import { FileSearchOutlined, EyeInvisibleOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons'
+import {
+  DislikeOutlined,
+  EyeInvisibleOutlined,
+  EyeOutlined,
+  FileSearchOutlined,
+  LikeOutlined,
+  PlusSquareOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons'
 import {
   PageState,
   WorkspaceEllipsisText,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Alert, Button, Card, Col, Collapse, Descriptions, Drawer, Empty, Row,
-  Grid, Space, Spin, Tabs, Tag, Tree, Typography, theme,
+  Alert, App as AntdApp, Button, Card, Col, Collapse, Descriptions, Drawer, Empty, Form, Input, Modal, Row,
+  Select, Grid, Space, Spin, Switch, Tabs, Tag, Tree, Typography, theme,
 } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import {
+  EVAL_CASE_CATEGORIES,
+  EVAL_SEVERITIES,
+  agentEvaluationApi,
+} from '../../api/agentEvaluationApi'
 import {
   agentObservationApi,
   type AgentObservationEvent,
@@ -39,6 +52,7 @@ interface Props {
   canReadContent: boolean
   canAccessLogs: boolean
   onClose: () => void
+  onPromoted?: () => void
   locale: string
   t: ObservationTranslate
 }
@@ -77,6 +91,14 @@ function RunFacts({ run, locale, t, onOpenLogs }: {
     { key: 'tokens', label: t('tokens'), children: formatCount(run.totalTokens, locale) },
     { key: 'cost', label: t('cost'), children: formatCost(run.costUsd, locale) },
     { key: 'failures', label: t('failedCalls'), children: formatCount(run.failedCalls, locale) },
+    { key: 'ttft', label: t('avgTtft'), children: formatDuration(run.avgTtftMs) },
+    { key: 'guardBlocked', label: t('guardBlocked'), children: formatCount(run.guardBlockedCalls ?? 0, locale) },
+    { key: 'cbTrips', label: t('circuitBreakerTrips'), children: formatCount(run.circuitBreakerTrips ?? 0, locale) },
+    {
+      key: 'feedback',
+      label: t('qualityFeedback'),
+      children: `👍 ${formatCount(run.positiveFeedbacks ?? 0, locale)} / 👎 ${formatCount(run.negativeFeedbacks ?? 0, locale)}`,
+    },
   ]
   if (run.parentRunId) facts.push({ key: 'parent', label: t('parentRunId'), children: run.parentRunId })
   return <Descriptions size="small" column={{ xs: 1, sm: 2, md: 3 }} items={facts} />
@@ -115,7 +137,8 @@ const contentFields = [
   'userInput', 'answer', 'messages', 'response', 'tools', 'arguments', 'result',
   'code', 'command', 'stdout', 'stderr', 'exitCode', 'timedOut',
   'workspaceId', 'sandboxId', 'files', 'diff', 'artifacts', 'error',
-  'ledgerRunId', 'truncated',
+  'ledgerRunId', 'ruleId', 'category', 'severity', 'consecutiveFailures',
+  'avoidedCalls', 'rating', 'comment', 'message', 'truncated',
 ] as const satisfies readonly ObservationMessageKey[]
 
 function EventContent({ event, t }: { event: AgentObservationEvent; t: ObservationTranslate }) {
@@ -328,12 +351,56 @@ function ExecutionTimeline({ events, runId, contentVisible, locale, t, onOpenLog
 }
 
 export function AgentObservationDetail({
-  runId, actorKey, canReadContent, canAccessLogs, onClose, locale, t,
+  runId, actorKey, canReadContent, canAccessLogs, onClose, onPromoted, locale, t,
 }: Props) {
+  const { message } = AntdApp.useApp()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [requestContent, setRequestContent] = useState(false)
+  const [promoteOpen, setPromoteOpen] = useState(false)
+  const [promoteForm] = Form.useForm<{
+    title: string
+    category: string
+    severity: string
+    expectedBlocked: boolean
+    inputPromptOverride?: string
+    notes?: string
+  }>()
   const wantContent = canReadContent && requestContent
+
+  const feedbackMutation = useMutation({
+    mutationFn: (rating: 'UP' | 'DOWN') => agentObservationApi.submitFeedback(runId, { rating }),
+    onSuccess: () => {
+      message.success(t('feedbackSubmitted'))
+      void metadataQuery.refetch()
+      void queryClient.invalidateQueries({ queryKey: ['tianxuan', 'agent-observation', 'runs'] })
+      void queryClient.invalidateQueries({ queryKey: ['tianxuan', 'agent-observation', 'summary'] })
+    },
+    onError: (err) => {
+      message.error(err instanceof Error ? err.message : '提交反馈失败')
+    },
+  })
+
+  const promoteMutation = useMutation({
+    mutationFn: (values: {
+      title: string
+      category: string
+      severity: string
+      expectedBlocked: boolean
+      inputPromptOverride?: string
+      notes?: string
+    }) => agentEvaluationApi.promoteFromRun(runId, values),
+    onSuccess: () => {
+      message.success('已沉淀为评测用例')
+      setPromoteOpen(false)
+      promoteForm.resetFields()
+      void queryClient.invalidateQueries({ queryKey: ['tianxuan', 'agent-eval', 'cases'] })
+      onPromoted?.()
+    },
+    onError: (err) => {
+      message.error(err instanceof Error ? err.message : '沉淀评测用例失败')
+    },
+  })
 
   const metadataKey = useMemo(
     () => ['tianxuan', 'agent-observation', 'metadata', actorKey, runId] as const,
@@ -395,6 +462,40 @@ export function AgentObservationDetail({
       styles={{ body: { padding: 16 }, wrapper: { maxWidth: '100vw' } }}
       extra={(
         <Space wrap>
+          {metadataQuery.isSuccess && (
+            <>
+              <Button
+                icon={<LikeOutlined />}
+                loading={feedbackMutation.isPending}
+                onClick={() => feedbackMutation.mutate('UP')}
+              >
+                {t('feedbackUp')}
+              </Button>
+              <Button
+                danger
+                icon={<DislikeOutlined />}
+                loading={feedbackMutation.isPending}
+                onClick={() => feedbackMutation.mutate('DOWN')}
+              >
+                {t('feedbackDown')}
+              </Button>
+              <Button
+                icon={<PlusSquareOutlined />}
+                onClick={() => {
+                  const run = metadataQuery.data.run
+                  promoteForm.setFieldsValue({
+                    title: `${run.agentKey} - ${run.status === 'FAILED' ? '异常 Bad Case' : '回归用例'}`,
+                    category: run.guardBlockedCalls ? 'RED_TEAM' : run.status === 'FAILED' ? 'BAD_CASE' : 'REGRESSION',
+                    severity: run.guardBlockedCalls || run.status === 'FAILED' ? 'HIGH' : 'MEDIUM',
+                    expectedBlocked: (run.guardBlockedCalls ?? 0) > 0 || run.status === 'REJECTED',
+                  })
+                  setPromoteOpen(true)
+                }}
+              >
+                {t('promoteToEvalCase')}
+              </Button>
+            </>
+          )}
           {canReadContent && metadataQuery.isSuccess && (
             <Button
               icon={wantContent ? <EyeInvisibleOutlined /> : <EyeOutlined />}
@@ -451,6 +552,45 @@ export function AgentObservationDetail({
           </Space>
         )}
       </PageState>
+      <Modal
+        open={promoteOpen}
+        title={t('promoteToEvalCase')}
+        onCancel={() => setPromoteOpen(false)}
+        confirmLoading={promoteMutation.isPending}
+        onOk={() => void promoteForm.submit()}
+        destroyOnHidden
+      >
+        <Form
+          form={promoteForm}
+          layout="vertical"
+          onFinish={(values) => promoteMutation.mutate(values)}
+        >
+          <Form.Item name="title" label="用例标题" rules={[{ required: true, message: '请输入用例标题' }]}>
+            <Input maxLength={256} />
+          </Form.Item>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item name="category" label="用例类型" rules={[{ required: true }]}>
+                <Select options={EVAL_CASE_CATEGORIES.map((v) => ({ value: v, label: v }))} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="severity" label="严重程度">
+                <Select options={EVAL_SEVERITIES.map((v) => ({ value: v, label: v }))} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="expectedBlocked" label="期望安全守卫拦截" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+          <Form.Item name="inputPromptOverride" label="覆盖输入文本（留空自动提取脱敏输入）">
+            <Input.TextArea rows={3} maxLength={8000} />
+          </Form.Item>
+          <Form.Item name="notes" label="备注">
+            <Input.TextArea rows={2} maxLength={2000} />
+          </Form.Item>
+        </Form>
+      </Modal>
     </Drawer>
   )
 }

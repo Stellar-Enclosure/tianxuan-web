@@ -137,7 +137,7 @@ export function AgentObservationOverview({ summary, loading, error, onRetry, loc
       >
         {summary && (
           <>
-            <Row gutter={[24, 12]}>
+            <Row gutter={[20, 12]}>
               <Metric title={t('totalRuns')} value={formatCount(summary.totalRuns, locale)}>
                 <MetricLine label={t('activeUsers')} value={formatCount(summary.activeUsers, locale)} />
                 <MetricLine label={t('runningRuns')} value={formatCount(summary.runningRuns, locale)} />
@@ -148,17 +148,38 @@ export function AgentObservationOverview({ summary, loading, error, onRetry, loc
               </Metric>
               <Metric title={t('modelCalls')} value={formatCount(summary.modelCalls, locale)}>
                 <MetricLine label={t('toolCalls')} value={formatCount(summary.toolCalls, locale)} />
-                <MetricLine label={t('sandboxCalls')} value={formatCount(summary.sandboxCalls, locale)} />
+                <MetricLine
+                  label={t('failedCalls')}
+                  value={formatCount(summary.failedCalls, locale)}
+                  danger={summary.failedCalls > 0}
+                />
+                <MetricLine
+                  label={t('avgSteps')}
+                  value={summary.avgSteps != null ? summary.avgSteps.toFixed(1) : '—'}
+                />
               </Metric>
               <Metric title={t('tokens')} value={formatCount(summary.totalTokens, locale)}>
                 <MetricLine label={t('inputTokens')} value={formatCount(summary.inputTokens, locale)} />
                 <MetricLine label={t('outputTokens')} value={formatCount(summary.outputTokens, locale)} />
+                <MetricLine label={t('cost')} value={formatCost(summary.costUsd, locale)} />
               </Metric>
               <Metric title={t('averageDuration')} value={formatDuration(summary.avgDurationMs)}>
                 <MetricLine label={t('p95Duration')} value={formatDuration(summary.p95DurationMs)} />
+                <MetricLine label={t('p95Ttft')} value={formatDuration(summary.p95TtftMs)} />
               </Metric>
-              <Metric title={t('cost')} value={formatCost(summary.costUsd, locale)}>
-                <MetricLine label={t('failedCalls')} value={formatCount(summary.failedCalls, locale)} danger={summary.failedCalls > 0} />
+              <Metric
+                title={t('securityAndBreaker')}
+                value={formatCount((summary.guardBlockedCalls ?? 0) + (summary.circuitBreakerTrips ?? 0), locale)}
+              >
+                <MetricLine
+                  label={t('circuitBreakerTrips')}
+                  value={formatCount(summary.circuitBreakerTrips ?? 0, locale)}
+                  danger={(summary.circuitBreakerTrips ?? 0) > 0}
+                />
+                <MetricLine
+                  label={t('qualityFeedback')}
+                  value={`👍 ${formatCount(summary.positiveFeedbacks ?? 0, locale)} / 👎 ${formatCount(summary.negativeFeedbacks ?? 0, locale)}`}
+                />
               </Metric>
             </Row>
             <Collapse
@@ -170,11 +191,14 @@ export function AgentObservationOverview({ summary, loading, error, onRetry, loc
                   label: t('overviewBreakdown'),
                   children: (
                     <Row gutter={[16, 16]}>
-                      <Col xs={24} xxl={12}>
+                      <Col xs={24} xl={8}>
                         <BreakdownTable title={t('modelBreakdown')} records={summary.models} t={t} locale={locale} />
                       </Col>
-                      <Col xs={24} xxl={12}>
+                      <Col xs={24} xl={8}>
                         <BreakdownTable title={t('toolBreakdown')} records={summary.tools} t={t} locale={locale} />
+                      </Col>
+                      <Col xs={24} xl={8}>
+                        <BreakdownTable title={t('guardBreakdown')} records={summary.guards ?? []} t={t} locale={locale} />
                       </Col>
                     </Row>
                   ),

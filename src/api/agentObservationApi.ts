@@ -9,6 +9,7 @@ export const OBSERVATION_STATUSES = [
 export const OBSERVATION_KINDS = [
   'RUN', 'MODEL', 'TOOL', 'SANDBOX', 'SKILL', 'RAG', 'MCP', 'WEB', 'SUB_AGENT',
   'ARTIFACT', 'CITATION', 'CONTEXT', 'MEMORY', 'APPROVAL', 'INSTALL', 'WORKSPACE',
+  'GUARD', 'CIRCUIT_BREAKER', 'FEEDBACK',
 ] as const
 
 export interface AgentObservationFilters {
@@ -50,6 +51,11 @@ export interface AgentObservationRun {
   totalTokens: number
   costUsd?: number | null
   eventCount: number
+  avgTtftMs?: number | null
+  guardBlockedCalls?: number
+  circuitBreakerTrips?: number
+  positiveFeedbacks?: number
+  negativeFeedbacks?: number
 }
 
 export interface AgentObservationPage {
@@ -87,8 +93,19 @@ export interface AgentObservationSummary {
   avgDurationMs?: number | null
   p95DurationMs?: number | null
   costUsd?: number | null
+  avgSteps?: number | null
+  avgTtftMs?: number | null
+  p95TtftMs?: number | null
+  failedToolCalls?: number
+  guardBlockedCalls?: number
+  guardWarnedCalls?: number
+  circuitBreakerTrips?: number
+  approvalRejections?: number
+  positiveFeedbacks?: number
+  negativeFeedbacks?: number
   models: AgentObservationBreakdown[]
   tools: AgentObservationBreakdown[]
+  guards?: AgentObservationBreakdown[]
 }
 
 export interface AgentObservationEvent {
@@ -123,6 +140,8 @@ export interface AgentObservationEvent {
   costUsd?: number | null
   errorCode?: string | null
   content?: Record<string, unknown> | null
+  ttftMs?: number | null
+  stepIndex?: number | null
 }
 
 export interface AgentObservationDetailResult {
@@ -189,5 +208,15 @@ export const agentObservationApi = {
       }
     }
     return result
+  },
+
+  async submitFeedback(
+    runId: string,
+    payload: { rating: 'UP' | 'DOWN'; category?: string; comment?: string },
+  ): Promise<void> {
+    await tianxuanRequestJson<void>(`${path}/runs/${encodeURIComponent(runId)}/feedback`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
   },
 }

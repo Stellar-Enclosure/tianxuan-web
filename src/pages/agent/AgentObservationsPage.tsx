@@ -8,7 +8,7 @@ import {
   type WorkspaceTableColumn,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Button, DatePicker, Input, Select, Tag, type DatePickerProps } from 'antd'
+import { Alert, Button, DatePicker, Input, Select, Tabs, Tag, type DatePickerProps } from 'antd'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -24,6 +24,8 @@ import {
   type ObservationMessageKey,
 } from '../../i18n/agentObservationMessages'
 import { formatLocalTime } from '../../lib/format'
+import { AgentEvalCasesPanel } from './AgentEvalCasesPanel'
+import { AgentEvalRunsPanel } from './AgentEvalRunsPanel'
 import { AgentObservationDetail } from './AgentObservationDetail'
 import { AgentObservationOverview } from './AgentObservationOverview'
 import {
@@ -78,6 +80,8 @@ function AgentObservationsWorkspace({ actorKey, canReadContent, canAccessLogs }:
   const { t, locale } = useAgentObservationI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const runId = searchParams.get('runId')
+  const [activeTab, setActiveTab] = useState<'runs' | 'cases' | 'reports'>('runs')
+  const [selectedEvalRunId, setSelectedEvalRunId] = useState<string | null>(null)
   const [draft, setDraft] = useState<AgentObservationFilters>({})
   const [draftFrom, setDraftFrom] = useState<DateValue | null>(null)
   const [draftTo, setDraftTo] = useState<DateValue | null>(null)
@@ -330,76 +334,108 @@ function AgentObservationsWorkspace({ actorKey, canReadContent, canAccessLogs }:
   return (
     <section
       aria-label={t('title')}
-      style={{ ...baseStyle, height: '100%', overflow: 'hidden', gap: 12 }}
+      style={{ ...baseStyle, height: '100%', overflow: 'hidden', gap: 8 }}
     >
-      <div style={{ flex: '0 0 auto', maxHeight: '46%', overflowY: 'auto' }}>
-        <AgentObservationOverview
-          summary={summaryQuery.data}
-          loading={summaryQuery.isLoading}
-          error={summaryQuery.error}
-          onRetry={() => void summaryQuery.refetch()}
-          locale={locale}
-          t={t}
-        />
-      </div>
-      {invalidRange && <Alert showIcon type="warning" title={t('invalidRange')} />}
-      <div style={baseStyle}>
-        <WorkspaceList
-          ariaLabel={t('runs')}
-          preserveTableOnEmpty
-          search={{
-            fields: searchFields,
-            defaultVisibleCount: 4,
-            hiddenActiveCount: searchFields.slice(4).filter((field) => (
-              field.key === 'from'
-                ? Boolean(draftFrom)
-                : field.key === 'to'
-                  ? Boolean(draftTo)
-                  : Boolean(draft[field.key as keyof AgentObservationFilters])
-            )).length,
-            searchLabel: t('search'),
-            resetLabel: t('reset'),
-            loading: runsQuery.isFetching,
-            onSearch: submitSearch,
-            onReset: resetSearch,
-          }}
-          onRefresh={async () => {
-            await Promise.all([runsQuery.refetch(), summaryQuery.refetch()])
-          }}
-          refreshLabel={t('refresh')}
-          pageState={{
-            loading: runsQuery.isLoading,
-            error: runsQuery.error ?? null,
-            empty: false,
-            onRetry: () => void runsQuery.refetch(),
-          }}
-          pagination={{
-            mode: 'page',
-            current: pageNo,
-            pageSize,
-            total: runsQuery.data?.page.total ?? 0,
-            pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            onChange: (nextPage, nextSize) => {
-              setPageNo(nextSize === pageSize ? nextPage : 1)
-              setPageSize(nextSize)
-            },
-          }}
-          table={(
-            <WorkspaceTable<AgentObservationRun>
-              rowKey="runId"
-              columns={listColumns}
-              selectable={false}
-              rowNumberOffset={(pageNo - 1) * pageSize}
-              loading={runsQuery.isLoading}
-              locale={{ emptyText: t('noRuns') }}
-              dataSource={runsQuery.data?.records ?? []}
-              scrollCacheKey="agent-observation-runs"
+      <Tabs
+        size="small"
+        activeKey={activeTab}
+        onChange={(key) => setActiveTab(key as 'runs' | 'cases' | 'reports')}
+        style={{ flexShrink: 0 }}
+        tabBarStyle={{ marginBottom: 4 }}
+        items={[
+          { key: 'runs', label: t('tabRuns') },
+          { key: 'cases', label: t('tabEvalCases') },
+          { key: 'reports', label: t('tabEvalRuns') },
+        ]}
+      />
+      {activeTab === 'runs' && (
+        <div style={{ ...baseStyle, gap: 12 }}>
+          <div style={{ flex: '0 0 auto', maxHeight: '46%', overflowY: 'auto' }}>
+            <AgentObservationOverview
+              summary={summaryQuery.data}
+              loading={summaryQuery.isLoading}
+              error={summaryQuery.error}
+              onRetry={() => void summaryQuery.refetch()}
+              locale={locale}
+              t={t}
             />
-          )}
+          </div>
+          {invalidRange && <Alert showIcon type="warning" title={t('invalidRange')} />}
+          <div style={baseStyle}>
+            <WorkspaceList
+              ariaLabel={t('runs')}
+              preserveTableOnEmpty
+              search={{
+                fields: searchFields,
+                defaultVisibleCount: 4,
+                hiddenActiveCount: searchFields.slice(4).filter((field) => (
+                  field.key === 'from'
+                    ? Boolean(draftFrom)
+                    : field.key === 'to'
+                      ? Boolean(draftTo)
+                      : Boolean(draft[field.key as keyof AgentObservationFilters])
+                )).length,
+                searchLabel: t('search'),
+                resetLabel: t('reset'),
+                loading: runsQuery.isFetching,
+                onSearch: submitSearch,
+                onReset: resetSearch,
+              }}
+              onRefresh={async () => {
+                await Promise.all([runsQuery.refetch(), summaryQuery.refetch()])
+              }}
+              refreshLabel={t('refresh')}
+              pageState={{
+                loading: runsQuery.isLoading,
+                error: runsQuery.error ?? null,
+                empty: false,
+                onRetry: () => void runsQuery.refetch(),
+              }}
+              pagination={{
+                mode: 'page',
+                current: pageNo,
+                pageSize,
+                total: runsQuery.data?.page.total ?? 0,
+                pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
+                showSizeChanger: true,
+                showQuickJumper: true,
+                onChange: (nextPage, nextSize) => {
+                  setPageNo(nextSize === pageSize ? nextPage : 1)
+                  setPageSize(nextSize)
+                },
+              }}
+              table={(
+                <WorkspaceTable<AgentObservationRun>
+                  rowKey="runId"
+                  columns={listColumns}
+                  selectable={false}
+                  rowNumberOffset={(pageNo - 1) * pageSize}
+                  loading={runsQuery.isLoading}
+                  locale={{ emptyText: t('noRuns') }}
+                  dataSource={runsQuery.data?.records ?? []}
+                  scrollCacheKey="agent-observation-runs"
+                />
+              )}
+            />
+          </div>
+        </div>
+      )}
+      {activeTab === 'cases' && (
+        <AgentEvalCasesPanel
+          actorKey={actorKey}
+          onRedTeamCompleted={(evalRunId) => {
+            setSelectedEvalRunId(evalRunId)
+            setActiveTab('reports')
+          }}
         />
-      </div>
+      )}
+      {activeTab === 'reports' && (
+        <AgentEvalRunsPanel
+          actorKey={actorKey}
+          initialSelectedRunId={selectedEvalRunId}
+          onClearInitialSelected={() => setSelectedEvalRunId(null)}
+        />
+      )}
       {runId && (
         <AgentObservationDetail
           key={JSON.stringify([actorKey, runId])}
@@ -409,6 +445,7 @@ function AgentObservationsWorkspace({ actorKey, canReadContent, canAccessLogs }:
           canAccessLogs={canAccessLogs}
           locale={locale}
           onClose={() => selectRun(null)}
+          onPromoted={() => setActiveTab('cases')}
           t={t}
         />
       )}
