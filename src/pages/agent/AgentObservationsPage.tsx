@@ -28,6 +28,8 @@ import { AgentEvalCasesPanel } from './AgentEvalCasesPanel'
 import { AgentEvalRunsPanel } from './AgentEvalRunsPanel'
 import { AgentObservationDetail } from './AgentObservationDetail'
 import { AgentObservationOverview } from './AgentObservationOverview'
+import { AgentSecurityPolicyPanel } from './AgentSecurityPolicyPanel'
+import { AgentSecurityPosturePanel } from './AgentSecurityPosturePanel'
 import {
   formatCost,
   formatCount,
@@ -80,7 +82,7 @@ function AgentObservationsWorkspace({ actorKey, canReadContent, canAccessLogs }:
   const { t, locale } = useAgentObservationI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const runId = searchParams.get('runId')
-  const [activeTab, setActiveTab] = useState<'runs' | 'cases' | 'reports'>('runs')
+  const [activeTab, setActiveTab] = useState<'runs' | 'posture' | 'policy' | 'cases' | 'reports'>('runs')
   const [selectedEvalRunId, setSelectedEvalRunId] = useState<string | null>(null)
   const [draft, setDraft] = useState<AgentObservationFilters>({})
   const [draftFrom, setDraftFrom] = useState<DateValue | null>(null)
@@ -339,11 +341,13 @@ function AgentObservationsWorkspace({ actorKey, canReadContent, canAccessLogs }:
       <Tabs
         size="small"
         activeKey={activeTab}
-        onChange={(key) => setActiveTab(key as 'runs' | 'cases' | 'reports')}
+        onChange={(key) => setActiveTab(key as 'runs' | 'posture' | 'policy' | 'cases' | 'reports')}
         style={{ flexShrink: 0 }}
         tabBarStyle={{ marginBottom: 4 }}
         items={[
           { key: 'runs', label: t('tabRuns') },
+          { key: 'posture', label: t('tabLivePosture') },
+          { key: 'policy', label: t('tabSecurityPolicy') },
           { key: 'cases', label: t('tabEvalCases') },
           { key: 'reports', label: t('tabEvalRuns') },
         ]}
@@ -419,6 +423,16 @@ function AgentObservationsWorkspace({ actorKey, canReadContent, canAccessLogs }:
             />
           </div>
         </div>
+      )}
+      {activeTab === 'posture' && (
+        <AgentSecurityPosturePanel
+          actorKey={actorKey}
+          canAccessLogs={canAccessLogs}
+          onSelectRun={(id) => selectRun(id)}
+        />
+      )}
+      {activeTab === 'policy' && (
+        <AgentSecurityPolicyPanel actorKey={actorKey} />
       )}
       {activeTab === 'cases' && (
         <AgentEvalCasesPanel

@@ -9,7 +9,7 @@ export const OBSERVATION_STATUSES = [
 export const OBSERVATION_KINDS = [
   'RUN', 'MODEL', 'TOOL', 'SANDBOX', 'SKILL', 'RAG', 'MCP', 'WEB', 'SUB_AGENT',
   'ARTIFACT', 'CITATION', 'CONTEXT', 'MEMORY', 'APPROVAL', 'INSTALL', 'WORKSPACE',
-  'GUARD', 'CIRCUIT_BREAKER', 'FEEDBACK',
+  'GUARD', 'CIRCUIT_BREAKER', 'FEEDBACK', 'INTENT',
 ] as const
 
 export interface AgentObservationFilters {
@@ -151,6 +151,93 @@ export interface AgentObservationDetailResult {
   truncated: boolean
 }
 
+export interface AgentSecurityTrendBucket {
+  bucketStart: string
+  totalRuns: number
+  failedRuns: number
+  guardBlocked: number
+  guardWarned: number
+  indirectInjections: number
+  circuitBreakerTrips: number
+  avgTtftMs?: number | null
+  avgDurationMs?: number | null
+}
+
+export interface AgentIntentBreakdown {
+  intent: string
+  total: number
+  highRisk: number
+  mediumRisk: number
+  blocked: number
+}
+
+export interface AgentSecurityEventItem {
+  eventId: string
+  occurredAt: string
+  runId: string
+  traceId?: string | null
+  agentKey: string
+  userId: string
+  kind: string
+  name: string
+  status: string
+  errorCode?: string | null
+}
+
+export interface AgentActiveAlert {
+  code: string
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | string
+  title: string
+  detail: string
+  observedValue: number
+  threshold: number
+}
+
+export interface AgentSecurityPosture {
+  windowHours: number
+  bucketMinutes: number
+  activeRunningRuns: number
+  trends: AgentSecurityTrendBucket[]
+  intents: AgentIntentBreakdown[]
+  recentAlerts: AgentSecurityEventItem[]
+  activeAlerts: AgentActiveAlert[]
+}
+
+export type SemanticGuardMode = 'OFF' | 'ADAPTIVE' | 'ALWAYS'
+
+export interface AgentSecurityPolicy {
+  enabled: boolean
+  inputInjectionGuardEnabled: boolean
+  blockOnHighRiskInjection: boolean
+  semanticIntentGuardEnabled: boolean
+  semanticMode: SemanticGuardMode
+  semanticBlockOnHighRisk: boolean
+  semanticDowngradeMediumToReadOnly: boolean
+  intentToolPruningEnabled: boolean
+  semanticTimeoutMs: number
+  indirectInjectionGuardEnabled: boolean
+  blockIndirectInjectionOutput: boolean
+  toolArgumentGuardEnabled: boolean
+  blockSecretExfiltrationInTools: boolean
+  outputSecretRedactionEnabled: boolean
+  outputPiiRedactionEnabled: boolean
+  killSwitchEnabled: boolean
+  killSwitchAgents: string[]
+  blockedTools: string[]
+  customBlockedPatterns: string[]
+  toolMaxRepeatedCalls: number
+  toolMaxConsecutiveFailures: number
+  policyVersion: number
+  updatedBy?: string | null
+  updatedAt?: string | null
+  redisSynced: boolean
+}
+
+export type AgentSecurityPolicyUpdatePayload = Omit<
+  AgentSecurityPolicy,
+  'policyVersion' | 'updatedBy' | 'updatedAt' | 'redisSynced'
+>
+
 const path = '/api/v1/tianxuan/agent-observations'
 
 function queryString(params: Record<string, string | number | undefined>): string {
@@ -216,6 +303,27 @@ export const agentObservationApi = {
   ): Promise<void> {
     await tianxuanRequestJson<void>(`${path}/runs/${encodeURIComponent(runId)}/feedback`, {
       method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  getPosture(windowHours = 24, agentKey?: string, signal?: AbortSignal): Promise<AgentSecurityPosture> {
+    return tianxuanRequestJson<AgentSecurityPosture>(
+      `${path}/posture${queryString({ windowHours, agentKey })}`,
+      { signal, cache: 'no-store' },
+    )
+  },
+
+  getSecurityPolicy(signal?: AbortSignal): Promise<AgentSecurityPolicy> {
+    return tianxuanRequestJson<AgentSecurityPolicy>(`${path}/security-policy`, {
+      signal,
+      cache: 'no-store',
+    })
+  },
+
+  updateSecurityPolicy(payload: AgentSecurityPolicyUpdatePayload): Promise<AgentSecurityPolicy> {
+    return tianxuanRequestJson<AgentSecurityPolicy>(`${path}/security-policy`, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     })
   },

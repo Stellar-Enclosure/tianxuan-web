@@ -137,8 +137,9 @@ const contentFields = [
   'userInput', 'answer', 'messages', 'response', 'tools', 'arguments', 'result',
   'code', 'command', 'stdout', 'stderr', 'exitCode', 'timedOut',
   'workspaceId', 'sandboxId', 'files', 'diff', 'artifacts', 'error',
-  'ledgerRunId', 'ruleId', 'category', 'severity', 'consecutiveFailures',
-  'avoidedCalls', 'rating', 'comment', 'message', 'truncated',
+  'ledgerRunId', 'intent', 'riskLevel', 'attackType', 'confidence', 'stage',
+  'downgradedReadOnly', 'prunedTools', 'policyVersion', 'ruleId', 'category',
+  'severity', 'consecutiveFailures', 'avoidedCalls', 'rating', 'comment', 'message', 'truncated',
 ] as const satisfies readonly ObservationMessageKey[]
 
 function EventContent({ event, t }: { event: AgentObservationEvent; t: ObservationTranslate }) {

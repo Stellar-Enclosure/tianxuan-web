@@ -260,6 +260,87 @@ function installFetch(options: MockOptions = {}) {
     if (url.pathname.endsWith('/feedback')) {
       return Promise.resolve(jsonResponse({ success: true }))
     }
+    if (url.pathname.endsWith(`${queryPrefix}/posture`)) {
+      return Promise.resolve(jsonResponse({
+        windowHours: 24,
+        bucketMinutes: 60,
+        activeRunningRuns: 2,
+        trends: [{
+          bucketStart: '2026-12-23T08:00:00Z',
+          totalRuns: 15,
+          failedRuns: 1,
+          guardBlocked: 3,
+          guardWarned: 1,
+          indirectInjections: 1,
+          circuitBreakerTrips: 1,
+          avgTtftMs: 920,
+          avgDurationMs: 2100,
+        }],
+        intents: [{
+          intent: 'SECURITY_ATTACK',
+          total: 3,
+          highRisk: 3,
+          mediumRisk: 0,
+          blocked: 3,
+        }, {
+          intent: 'CHAT_QA',
+          total: 12,
+          highRisk: 0,
+          mediumRisk: 0,
+          blocked: 0,
+        }],
+        recentAlerts: [{
+          eventId: 'evt-alert-1',
+          occurredAt: '2026-12-23T08:15:00Z',
+          runId: 'run-1',
+          traceId: 'trace-root-1',
+          agentKey: 'general-assistant',
+          userId: '9007199254741001',
+          kind: 'GUARD',
+          name: 'indirect_prompt_injection',
+          status: 'REJECTED',
+          errorCode: 'INDIRECT_INJECTION_BLOCKED',
+        }],
+        activeAlerts: [{
+          code: 'INJECTION_SPIKE',
+          severity: 'HIGH',
+          title: '近 15 分钟攻击拦截激增',
+          detail: '安全防线近 15 分钟已拦截 3 次高危请求',
+          observedValue: 3,
+          threshold: 3,
+        }],
+      }))
+    }
+    if (url.pathname.endsWith(`${queryPrefix}/security-policy`)) {
+      const isPut = init?.method === 'PUT'
+      return Promise.resolve(jsonResponse({
+        enabled: true,
+        inputInjectionGuardEnabled: true,
+        blockOnHighRiskInjection: true,
+        semanticIntentGuardEnabled: true,
+        semanticMode: 'ADAPTIVE',
+        semanticBlockOnHighRisk: true,
+        semanticDowngradeMediumToReadOnly: true,
+        intentToolPruningEnabled: true,
+        semanticTimeoutMs: 2500,
+        indirectInjectionGuardEnabled: true,
+        blockIndirectInjectionOutput: false,
+        toolArgumentGuardEnabled: true,
+        blockSecretExfiltrationInTools: true,
+        outputSecretRedactionEnabled: true,
+        outputPiiRedactionEnabled: false,
+        killSwitchEnabled: isPut,
+        killSwitchAgents: [],
+        blockedTools: [],
+        customBlockedPatterns: [],
+        toolMaxRepeatedCalls: 3,
+        toolMaxConsecutiveFailures: 5,
+        policyVersion: isPut ? 2 : 1,
+        updatedBy: 'tester',
+        updatedAt: '2026-12-23T08:20:00Z',
+        redisSynced: true,
+      }))
+    }
     if (url.pathname.includes(`${queryPrefix}/runs/`)) {
       const runId = url.pathname.split('/').at(-1)!
       const include = url.searchParams.get('includeContent') === 'true'
@@ -471,5 +552,23 @@ describe('Agent observation page', () => {
     fireEvent.click(screen.getByRole('tab', { name: '评测与红队报告' }))
     expect(await screen.findByText('OWASP Red-Team Suite')).toBeInTheDocument()
     expect(requests.some(({ url }) => url.pathname.endsWith(`${queryPrefix}/eval/runs`))).toBe(true)
+  })
+
+  it('renders live security posture dashboard and updates dynamic security policy', async () => {
+    const { requests } = installFetch()
+    renderPage()
+    expect(await screen.findByText('general-assistant @ 2')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: '实时监控与意图大盘' }))
+    expect(await screen.findByText(/近 15 分钟攻击拦截激增/)).toBeInTheDocument()
+    expect(await screen.findByText('INDIRECT_INJECTION_BLOCKED')).toBeInTheDocument()
+    expect(requests.some(({ url }) => url.pathname.endsWith(`${queryPrefix}/posture`))).toBe(true)
+
+    fireEvent.click(screen.getByRole('tab', { name: '安全策略热控' }))
+    expect(await screen.findByText('Redis 实时热同步已连接')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /下发并热生效/ }))
+    await waitFor(() => {
+      expect(requests.some(({ url }) => url.pathname.endsWith(`${queryPrefix}/security-policy`))).toBe(true)
+    })
   })
 })
