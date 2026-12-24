@@ -1,13 +1,11 @@
-import type { PublicOAuthRegistration } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import {
+  readRuntimeApiPrefix,
+  readRuntimeOAuthConfig as readSharedRuntimeOAuthConfig,
+  type PublicOAuthRegistration,
+  type TianshuLocaleHost,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 
-export interface TianshuLocaleHost {
-  readonly getPreferredLocale: () => string | undefined
-  readonly connect: (options: {
-    readonly locale: string
-    readonly locales: readonly string[]
-    readonly changeLocale: (locale: string) => Promise<boolean>
-  }) => () => void
-}
+export type { TianshuLocaleHost }
 
 export interface TianxuanRegistration extends PublicOAuthRegistration {
   readonly embeddedPopupRedirectUri?: string
@@ -30,36 +28,13 @@ declare global {
       readonly permissionEnvironment?: string
       readonly permissionNamespace?: string
     }
-    __POWERED_BY_WUJIE__?: boolean
-    $wujie?: {
-      props?: {
-        embedded?: boolean
-        tianshuLocaleHost?: TianshuLocaleHost
-      }
-    }
   }
 }
 
 export function readRuntimeOAuthConfig(): TianxuanOAuthConfig | undefined {
-  const configured = window.__STELLAR_CONFIG__?.oauthConfig
-  if (!configured) return undefined
-  if (typeof configured === 'string') {
-    const trimmed = configured.trim()
-    if (!trimmed) return undefined
-    return JSON.parse(trimmed) as TianxuanOAuthConfig
-  }
-  return configured
+  return readSharedRuntimeOAuthConfig<TianxuanOAuthConfig>()
 }
 
 export function readApiBaseUrl(): string {
-  const oauth = readRuntimeOAuthConfig()
-  if (oauth?.apiBaseUrl) {
-    return oauth.apiBaseUrl.replace(/\/$/, '')
-  }
-  const explicit = window.__STELLAR_CONFIG__?.apiBaseUrl
-  if (explicit) {
-    return explicit.replace(/\/$/, '')
-  }
-  const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
-  return base
+  return readRuntimeApiPrefix(import.meta.env.BASE_URL || '/')
 }
