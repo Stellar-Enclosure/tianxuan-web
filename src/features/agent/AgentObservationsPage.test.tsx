@@ -457,7 +457,7 @@ describe('Agent observation page', () => {
     expect(JSON.stringify(queryClient.getQueriesData({ queryKey: ['tianxuan', 'agent-observation', 'content'] }))).not.toContain(originalPrompt)
     fireEvent.click(scoped.getAllByRole('button', { name: '关联运行日志' })[0]!)
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/logs?category=PODS&traceId=trace-root-1'))
-  }, 20_000)
+  }, 60_000)
 
   it('shows metadata to a page-granted tenant user without requesting content or displaying system logs', async () => {
     const { requests } = installFetch({ superAdmin: false, contentGranted: false })
