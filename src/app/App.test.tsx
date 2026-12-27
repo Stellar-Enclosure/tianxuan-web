@@ -1,6 +1,5 @@
 import {
   resetTianquanSessionForTest,
-  TIANQUAN_TOKEN_KEY,
   writePlatformLocale,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
@@ -114,22 +113,32 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
   })
 
   it('uses only the live scope even for a verified super administrator', async () => {
-    localStorage.setItem(TIANQUAN_TOKEN_KEY, 'test-control-admin-token')
-    vi.stubGlobal('fetch', vi.fn((input) => {
-      const isScope = String(input).includes('/me/data-scope')
-      return Promise.resolve(jsonResponse({ success: true, data: isScope
-        ? { tenantId: 1, username: 'tester', pageCodes: ['tianxuan.page.dtp.audit'], actionCodes: [] }
-        : { tenantId: 1, username: 'tester', superAdmin: true, subscribedApps: ['tianxuan'] } }))
+    const csrfHeaders: Array<string | null> = []
+    vi.stubGlobal('fetch', vi.fn((input, init?: RequestInit) => {
+      csrfHeaders.push(new Headers(init?.headers).get('X-CSRF'))
+      const url = String(input)
+      if (url.includes('/me/data-scope')) {
+        return Promise.resolve(jsonResponse({
+          success: true,
+          data: { tenantId: 1, username: 'tester', pageCodes: ['tianxuan.page.dtp.audit'], actionCodes: [] },
+        }))
+      }
+      if (url.includes('/bff/auth/me')) {
+        return Promise.resolve(jsonResponse({
+          success: true,
+          data: { tenantId: 1, username: 'tester', superAdmin: true, subscribedApps: ['tianxuan'] },
+        }))
+      }
+      return Promise.resolve(jsonResponse({ success: false }))
     }))
     const profile = await loadTianxuanScopedProfile()
     expect(profile?.pageCodes).toEqual(['tianxuan.page.dtp.audit'])
     expect(profile?.actionCodes).toEqual([])
     expect(profile?.canAccessAgentObservations).toBe(false)
+    expect(csrfHeaders).toEqual(['1', '1'])
   })
 
   it('attaches workbench-1 bridge, publishes full catalog for control superAdmin, and renders dual-engine dashboard', async () => {
-    localStorage.setItem(TIANQUAN_TOKEN_KEY, 'test-control-admin-token')
-
     let attachedPort: {
       version: string
       present: (presentation: unknown) => Promise<{ ok: boolean; code?: string }>
@@ -187,7 +196,7 @@ describe('Tianxuan App & Portal workbench-1 integration', () => {
             }),
           )
         }
-        if (url.includes('/me/permissions')) {
+        if (url.includes('/bff/auth/me')) {
           return Promise.resolve(
             jsonResponse({
               success: true,

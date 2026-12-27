@@ -1,6 +1,5 @@
 import {
   resetTianquanSessionForTest,
-  TIANQUAN_TOKEN_KEY,
   writePlatformLocale,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -158,7 +157,7 @@ function installFetch(options: MockOptions = {}) {
   const handler = vi.fn((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(String(input), 'http://localhost')
     requests.push({ url, signal: init?.signal })
-    if (url.pathname.endsWith('/me/permissions')) {
+    if (url.pathname === '/bff/auth/me') {
       return Promise.resolve(jsonResponse({
         success: true,
         data: {
@@ -407,7 +406,6 @@ describe('Agent observation page', () => {
     tianxuanI18n.resetForTest()
     writePlatformLocale('zh-CN')
     await tianxuanI18n.ensureInitialized()
-    localStorage.setItem(TIANQUAN_TOKEN_KEY, 'test-observation-token')
   })
 
   afterEach(() => {

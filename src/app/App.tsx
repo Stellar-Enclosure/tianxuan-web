@@ -5,15 +5,11 @@ import {
   bridgeFail,
   bridgeOk,
   buildStellarConsoleNavigation,
-  createStellarOAuthClient,
   DashboardLoading,
   EmbeddedWorkbench,
   EnterpriseLayout,
   I18nProvider,
   isEmbeddedInPortal,
-  relayStellarPopupCallback,
-  STELLAR_OIDC_LOGIN_CALLBACK_PATH,
-  STELLAR_OIDC_POPUP_CALLBACK_PATH,
   useEmbeddedWorkbench,
   usePlatformLocale,
   useT,
@@ -54,8 +50,6 @@ import {
   RouterProvider,
   Routes,
   useLocation,
-  useNavigate,
-  useParams,
 } from 'react-router-dom'
 import {
   OpsPanelKeepAlivePool,
@@ -119,106 +113,6 @@ function parseTabKeyPageId(tabKey: string): string | undefined {
     // Non-JSON tabKey fallback
   }
   return undefined
-}
-
-function OidcCallbackPage() {
-  const navigate = useNavigate()
-  const { isEn } = usePlatformLocale()
-  const { refresh } = useTianxuanAccess()
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    const client = createStellarOAuthClient(TIANXUAN_APP_CODE)
-    if (!client) {
-      void navigate('/workbench', { replace: true })
-      return
-    }
-    client
-      .completeRedirect(window.location.href)
-      .then(async (res) => {
-        client.enableSilentRenewal()
-        await refresh()
-        void navigate(res.returnTo || '/workbench', { replace: true })
-      })
-      .catch((err: unknown) =>
-        setError(
-          err instanceof Error
-            ? err.message
-            : isEn
-              ? 'OIDC callback processing failed'
-              : 'OIDC 回调处理失败',
-        ),
-      )
-  }, [isEn, navigate, refresh])
-
-  if (error) {
-    return (
-      <Result
-        status="error"
-        title={isEn ? 'Sign-In Callback Failed' : '登录回调失败'}
-        subTitle={error}
-        extra={
-          <Button type="primary" onClick={() => void navigate('/workbench', { replace: true })}>
-            {isEn ? 'Back to Workbench' : '返回工作台'}
-          </Button>
-        }
-      />
-    )
-  }
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      style={{
-        flex: '1 1 0%',
-        width: '100%',
-        height: '100%',
-        minHeight: 320,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 24,
-        boxSizing: 'border-box',
-      }}
-    >
-      <Spin
-        size="large"
-        description={isEn ? 'Completing sign-in...' : '正在完成身份认证...'}
-      />
-    </div>
-  )
-}
-
-function OidcPopupPage() {
-  const { registrationId = '' } = useParams()
-  const { isEn } = usePlatformLocale()
-
-  useEffect(() => {
-    relayStellarPopupCallback(registrationId)
-  }, [registrationId])
-
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      style={{
-        flex: '1 1 0%',
-        width: '100%',
-        height: '100%',
-        minHeight: 240,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 24,
-        boxSizing: 'border-box',
-      }}
-    >
-      <Spin
-        size="large"
-        description={isEn ? 'Syncing authentication state...' : '正在同步认证状态...'}
-      />
-    </div>
-  )
 }
 
 function isDashboardPath(pathname: string): boolean {
@@ -550,8 +444,6 @@ function TianxuanWorkbenchRouter({ workbenchHost }: { readonly workbenchHost: Wo
     () =>
       createMemoryRouter(
         [
-          { path: STELLAR_OIDC_LOGIN_CALLBACK_PATH, element: <OidcCallbackPage /> },
-          { path: STELLAR_OIDC_POPUP_CALLBACK_PATH, element: <OidcPopupPage /> },
           {
             path: '/',
             element: (
@@ -722,8 +614,6 @@ function TianxuanStandaloneRouter() {
   return (
     <BrowserRouter basename={basename}>
       <Routes>
-        <Route path={STELLAR_OIDC_LOGIN_CALLBACK_PATH} element={<OidcCallbackPage />} />
-        <Route path={STELLAR_OIDC_POPUP_CALLBACK_PATH} element={<OidcPopupPage />} />
         <Route
           path="/"
           element={

@@ -1,7 +1,5 @@
 import {
-  findTianquanHostBridge,
   inspectTianquanSessionProfile,
-  readTianquanAccessToken,
   TianquanSessionProvider,
   useTianquanSession,
   type TianquanLocalDevFallbackProfile,
@@ -59,10 +57,13 @@ export interface TianxuanAccessValue {
   readonly refresh: () => Promise<void>
 }
 
+const LOCAL_DEV_FALLBACK_STAFF_ID = '__tianxuan_local_dev_fallback__'
+
 export const TIANXUAN_LOCAL_DEV_FALLBACK_PROFILE: TianquanLocalDevFallbackProfile = {
   tenantId: '1',
   tenantCode: 'control',
   superAdmin: true,
+  staffId: LOCAL_DEV_FALLBACK_STAFF_ID,
   username: 'local-dev',
   displayName: '本地运维用户',
   subscribedApps: [TIANXUAN_APP_CODE],
@@ -144,8 +145,9 @@ const TianxuanAccessContext = createContext<TianxuanAccessValue | null>(null)
 
 function TianxuanScopeBridge({ children }: { readonly children: ReactNode }) {
   const session = useTianquanSession()
-  const hasLiveCredentials = Boolean(readTianquanAccessToken() || findTianquanHostBridge())
-  const needsScopeLookup = session.authenticated && hasLiveCredentials
+  const isLocalDevFallback = session.profile?.staffId === LOCAL_DEV_FALLBACK_STAFF_ID
+  const needsScopeLookup =
+    session.authenticated && Boolean(session.profile) && !isLocalDevFallback
 
   const scopeQuery = useQuery({
     enabled: needsScopeLookup,

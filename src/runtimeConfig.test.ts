@@ -1,27 +1,22 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { readApiBaseUrl, readRuntimeOAuthConfig } from './runtimeConfig'
+import { readApiBaseUrl } from './runtimeConfig'
 
 afterEach(() => {
   delete window.__STELLAR_CONFIG__
 })
 
 describe('runtimeConfig', () => {
-  it('reads runtime oauthConfig object and derives apiBaseUrl', () => {
+  it('reads runtime apiBaseUrl from __STELLAR_CONFIG__ and trims trailing slash', () => {
     window.__STELLAR_CONFIG__ = {
-      oauthConfig: {
-        activeResource: 'tianxuan-path-v1',
-        webOrigin: 'https://control.stellar.k8s.internal.egon.top',
-        resource: 'https://control.stellar.k8s.internal.egon.top/tianxuan/api',
-        apiBaseUrl: 'https://control.stellar.k8s.internal.egon.top/tianxuan/',
-        registrations: [],
-      },
+      apiBaseUrl: '/tianxuan/',
+      permissionEnvironment: 'test',
+      permissionNamespace: 'ziwei-test',
     }
-    expect(readRuntimeOAuthConfig()?.activeResource).toBe('tianxuan-path-v1')
-    expect(readApiBaseUrl()).toBe('https://control.stellar.k8s.internal.egon.top/tianxuan')
+    expect(readApiBaseUrl()).toBe('/tianxuan')
   })
 
-  it('returns undefined when oauthConfig is absent', () => {
+  it('falls back to default base path when apiBaseUrl is absent', () => {
     window.__STELLAR_CONFIG__ = {}
-    expect(readRuntimeOAuthConfig()).toBeUndefined()
+    expect(readApiBaseUrl()).toBe('')
   })
 })

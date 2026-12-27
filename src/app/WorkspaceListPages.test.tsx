@@ -1,6 +1,5 @@
 import {
   resetTianquanSessionForTest,
-  TIANQUAN_TOKEN_KEY,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -75,13 +74,12 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
     }))
     localStorage.clear()
     resetTianquanSessionForTest()
-    localStorage.setItem(TIANQUAN_TOKEN_KEY, 'test-token')
 
     vi.stubGlobal(
       'fetch',
       vi.fn((input) => {
         const url = String(input)
-        if (url.includes('/me/permissions')) {
+        if (url.includes('/bff/auth/me')) {
           return Promise.resolve(
             jsonResponse({
               success: true,
@@ -173,7 +171,7 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
     vi.stubGlobal('fetch', vi.fn((input) => {
       const url = String(input)
       requests.push(url)
-      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+      if (url.includes('/bff/auth/me')) return Promise.resolve(jsonResponse({
         success: true, data: { tenantId: 1, username: 'auditor', subscribedApps: ['tianxuan'] },
       }))
       if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
@@ -203,7 +201,7 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
   it('surfaces Tianshu scope selector errors cleanly instead of showing silent empty dropdowns', async () => {
     vi.stubGlobal('fetch', vi.fn((input) => {
       const url = String(input)
-      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+      if (url.includes('/bff/auth/me')) return Promise.resolve(jsonResponse({
         success: true, data: { tenantId: 1, superAdmin: true, username: 'tester', subscribedApps: ['tianxuan'] },
       }))
       if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
@@ -222,7 +220,7 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
   it('renders backend DdcCacheCheckRow fields (databaseVersion, redisVersion, databaseValue, redisValue) on CachePage', async () => {
     vi.stubGlobal('fetch', vi.fn((input) => {
       const url = String(input)
-      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+      if (url.includes('/bff/auth/me')) return Promise.resolve(jsonResponse({
         success: true, data: { tenantId: 1, superAdmin: true, username: 'tester', subscribedApps: ['tianxuan'] },
       }))
       if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
@@ -277,7 +275,7 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
       const url = String(input)
       const method = (init?.method ?? 'GET').toUpperCase()
       calls.push({ url, method, body: typeof init?.body === 'string' ? init.body : undefined })
-      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+      if (url.includes('/bff/auth/me')) return Promise.resolve(jsonResponse({
         success: true, data: { tenantId: 1, superAdmin: true, username: 'tester', subscribedApps: ['tianxuan'] },
       }))
       if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
@@ -337,7 +335,7 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
   it('surfaces HTTP 503 errors on InstancesPage instead of returning empty records silently', async () => {
     vi.stubGlobal('fetch', vi.fn((input) => {
       const url = String(input)
-      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+      if (url.includes('/bff/auth/me')) return Promise.resolve(jsonResponse({
         success: true, data: { tenantId: 1, superAdmin: true, username: 'tester', subscribedApps: ['tianxuan'] },
       }))
       if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
@@ -375,7 +373,7 @@ describe('Tianxuan unified WorkspaceList + WorkspaceTable pages', () => {
     vi.stubGlobal('fetch', vi.fn((input) => {
       const url = String(input)
       requestedUrls.push(url)
-      if (url.includes('/me/permissions')) return Promise.resolve(jsonResponse({
+      if (url.includes('/bff/auth/me')) return Promise.resolve(jsonResponse({
         success: true, data: { tenantId: 1, superAdmin: true, username: 'tester', subscribedApps: ['tianxuan'] },
       }))
       if (url.includes('/me/data-scope?appCode=tianxuan')) return Promise.resolve(jsonResponse({
